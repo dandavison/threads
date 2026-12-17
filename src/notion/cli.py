@@ -2,6 +2,7 @@
 
 import os
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated
 
@@ -21,6 +22,14 @@ app = typer.Typer(
     rich_markup_mode=None,
     context_settings={"help_option_names": ["-h", "--help"], "max_content_width": 88},
 )
+
+Pause = Annotated[
+    bool,
+    typer.Option(
+        "--pause",
+        help="wait for Enter before exiting, for a window that closes on exit",
+    ),
+]
 
 Profile = Annotated[
     str | None, typer.Option(help='Chrome profile logged into Notion, e.g. "Profile 1"')
@@ -90,13 +99,7 @@ def push(
     dry_run: Annotated[
         bool, typer.Option("--dry-run", help="print the changes and stop")
     ] = False,
-    pause: Annotated[
-        bool,
-        typer.Option(
-            "--pause",
-            help="wait for Enter before exiting, for a window that closes on exit",
-        ),
-    ] = False,
+    pause: Pause = False,
     profile: Profile = None,
 ) -> None:
     """Push the file's edits since the pull to the page, as changes to the blocks
@@ -110,8 +113,38 @@ def push(
 
     After pushing it checks that no other block changed and that every comment
     thread is still anchored, then rewrites the file as Notion now has it."""
+    paused(lambda: push_file(file.resolve(), yes, dry_run, profile), pause)
+
+
+@app.command(name="sync")
+def sync_(
+    file: Annotated[Path, typer.Argument(help="a file written by `notion pull`")],
+    pause: Pause = False,
+    profile: Profile = None,
+) -> None:
+    """Push the file if it has edits since the last pull, as `notion push` does,
+    asking first; otherwise pull it, as `notion pull` does."""
+
+    def run() -> None:
+        path = file.resolve()
+        if path.read_text() != sync.load_snapshot(path).markdown():
+            print("Edits since the last pull: pushing", file=sys.stderr)
+            push_file(path, False, False, profile)
+        else:
+            print("No edits since the last pull: pulling", file=sys.stderr)
+            url = sync.url_in_frontmatter(path)
+            if not url:
+                raise NotionError(f"Couldn't pull {file}: it has no notion-url")
+            sync.pull(Session.from_chrome(profile), url, path, True)
+
+    paused(run, pause)
+
+
+def paused(action: Callable[[], None], pause: bool) -> None:
+    """Run `action`, and with `pause`, wait for Enter before returning, also after
+    an error, which is then printed first."""
     try:
-        push_file(file.resolve(), yes, dry_run, profile)
+        action()
     except NotionError as e:
         if not pause:
             raise
