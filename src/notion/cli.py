@@ -63,11 +63,11 @@ def pull(
     with_comments: Annotated[
         bool,
         typer.Option(
-            "--comments",
-            help="import the page's comment threads "
-            "into delta tui's threads on the file",
+            "--comments/--no-comments",
+            help="import the page's comment threads into delta tui's threads on "
+            "the file",
         ),
-    ] = False,
+    ] = True,
     profile: Profile = None,
 ) -> None:
     """Write a page to a Markdown file in a git repository, and its images to a
@@ -163,7 +163,7 @@ def review(
     profile: Profile = None,
 ) -> None:
     """Open a pulled file in delta tui. Given a URL, first pull the page to the
-    file with its comment threads, as `notion pull --comments` does."""
+    file with its comment threads, as `notion pull` does."""
     if file is None:
         file = Path(url_or_file)
         if not file.is_file():
