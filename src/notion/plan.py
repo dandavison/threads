@@ -65,7 +65,7 @@ def plan(pulled: Document, edited: str, now: Document, tree: Tree) -> Plan:
     old = pulled.lines
     new = edited.removesuffix("\n").split("\n")
     if new[: pulled.body_start] != old[: pulled.body_start]:
-        raise Refused("the frontmatter has changed; push can't change it")
+        raise Refused("Couldn't push: the frontmatter has changed. Undo that change")
     owner = owners(pulled)
     ops: list[Op] = []
     for region in regions(pulled, owner, old, new):
@@ -116,8 +116,8 @@ def regions(
             lo, hi = min(lo, v.own_start), max(hi, v.own_end)
             if v.end > v.own_end and owner[v.end - 1] == vid and i2 > v.own_end:
                 raise Refused(
-                    f"the change at line {i1 + 1} touches the end of a toggle; "
-                    "push can only change a toggle's first line"
+                    f"Couldn't push line {i1 + 1}: it changes the end of a toggle. "
+                    "Undo that change"
                 )
         spans.append((lo, hi, j1 - (i1 - lo), j2 + (hi - i2)))
     merged: list[list[int]] = []
@@ -149,7 +149,7 @@ def region_ops(
             return insert_at(doc, region.lo, new_lines)
         return replace_run(doc, views, new_lines)
     except (ParseError, Unrepresentable) as e:
-        raise Refused(f"the change at {where}: {e}") from e
+        raise Refused(f"Couldn't push {where}: {e}. Fix that in the file") from e
 
 
 def update_own(view: View, new_lines: list[str]) -> list[Op]:
@@ -164,8 +164,8 @@ def update_own(view: View, new_lines: list[str]) -> list[Op]:
 def refuse_read_only(view: View) -> None:
     if view.read_only:
         raise Refused(
-            f"the change at line {view.own_start + 1} edits a block push "
-            f"can't edit: {view.read_only}; edit it in Notion"
+            f"Couldn't push line {view.own_start + 1}: {view.read_only}. "
+            "Make this edit in Notion"
         )
 
 
@@ -177,13 +177,14 @@ def replace_run(doc: Document, views: list[View], new_lines: list[str]) -> list[
             refuse_read_only(v)
         if v.parent != parent:
             raise Refused(
-                f"the change at line {views[0].own_start + 1} spans blocks in "
-                "different places; make it in separate edits"
+                f"Couldn't push line {views[0].own_start + 1}: it changes lines inside "
+                "and outside a toggle or list item together. Push those changes one "
+                "at a time"
             )
         if v.children:
             raise Refused(
-                f"the change at line {v.own_start + 1} would change a block with "
-                "children other than in its first line"
+                f"Couldn't push line {v.own_start + 1}: it changes a block that has "
+                "others nested under it. Change only its first line"
             )
     from notion.parse import dedent
 
@@ -258,8 +259,8 @@ def insert_at(doc: Document, line: int, new_lines: list[str]) -> list[Op]:
             break
     if parent == doc.page_id and indent:
         raise Refused(
-            f"the lines added at line {line + 1} are indented, but not as the "
-            "children of the block above them"
+            f"Couldn't push line {line + 1}: the added lines are indented but aren't "
+            "under a list item or toggle. Remove the indentation"
         )
     from notion.parse import dedent
 
@@ -283,11 +284,13 @@ def check_against_now(op: Op, pulled: Document, now: Document, tree: Tree) -> No
     if isinstance(op, Insert):
         if op.after and op.after not in now.views:
             raise Refused(
-                "a block that new text follows has been deleted in Notion; pull again"
+                "Couldn't push: a block next to your new text has been deleted in "
+                "Notion. Commit, pull, and redo your edit"
             )
         if op.parent != pulled.page_id and op.parent not in now.views:
             raise Refused(
-                "a block that new text goes in has been deleted in Notion; pull again"
+                "Couldn't push: the toggle or list item your new text goes in has been "
+                "deleted in Notion. Commit, pull, and redo your edit"
             )
         return
     view = op.view
@@ -299,17 +302,16 @@ def check_against_now(op: Op, pulled: Document, now: Document, tree: Tree) -> No
         or (current.content.key() != view.content.key())
     ):
         raise Refused(
-            f"the block at line {view.own_start + 1} has changed in Notion since "
-            "the pull; pull again (commit your edits first) and redo them"
+            f"Couldn't push line {view.own_start + 1}: it has changed in Notion since "
+            "your pull. Commit, pull, and redo your edit"
         )
     ids = [view.id] + ([view.toggle_id, view.code_id] if view.kind == "d2" else [])
     threads = sum(len(tree.live_discussions(i)) for i in ids if i != TITLE)
     if isinstance(op, Delete):
         if threads:
             raise Refused(
-                f"the edit deletes the block at line {view.own_start + 1}, which has "
-                f"{threads} comment thread(s) in Notion; push never deletes "
-                "comment threads"
+                f"Couldn't push: it deletes line {view.own_start + 1}, which has a "
+                "comment on it. Delete the comment in Notion first"
             )
         return
     op.threads = threads
@@ -325,8 +327,6 @@ def check_against_now(op: Op, pulled: Document, now: Document, tree: Tree) -> No
         kept = richtext.with_kept_spans(new_segments, spans)
     except LostSpan as e:
         raise Refused(
-            f"the edit to the block at line {view.own_start + 1}: {e}. Push keeps "
-            "comment threads, highlights and mentions only on text left as it was, "
-            "once in its block; make this edit in Notion"
+            f"Couldn't push line {view.own_start + 1}: {e}. Make this edit in Notion"
         ) from e
     op.title = richtext.to_notion(kept)

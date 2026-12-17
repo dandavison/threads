@@ -204,7 +204,7 @@ def parse_into(md: str, decos: frozenset[tuple[str, str]], out: list[Segment]) -
         elif ch == "`":
             end = md.find("`", i + 1)
             if end == -1:
-                raise Unrepresentable("unclosed `")
+                raise Unrepresentable("a ` has no closing `")
             flush()
             append(out, md[i + 1 : end], decos | {("c", "")})
             i = end + 1
@@ -226,15 +226,15 @@ def parse_into(md: str, decos: frozenset[tuple[str, str]], out: list[Segment]) -
         elif ch == "[":
             close = find_closing(md, "]", i + 1)
             if not md.startswith("(", close + 1):
-                raise Unrepresentable("[ without a link: write \\[")
+                raise Unrepresentable("a [ isn't part of a link; write \\[ for a [")
             url_end = md.find(")", close + 2)
             if url_end == -1:
-                raise Unrepresentable("unclosed link")
+                raise Unrepresentable("a link has no closing )")
             flush()
             parse_into(md[i + 1 : close], decos | {("a", md[close + 2 : url_end])}, out)
             i = url_end + 1
         elif ch in "]~":
-            raise Unrepresentable(f"unescaped {ch}: write \\{ch}")
+            raise Unrepresentable(f"write \\{ch} for a {ch}")
         else:
             text.append(ch)
             i += 1
@@ -260,7 +260,7 @@ def find_closing(md: str, delim: str, start: int) -> int:
             i += 2
             continue
         i += 1
-    raise Unrepresentable(f"unclosed {delim}")
+    raise Unrepresentable(f"a {delim} has no closing {delim}")
 
 
 def with_kept_spans(segments: list[Segment], spans: list[KeptSpan]) -> list[Segment]:
@@ -307,15 +307,14 @@ class LostSpan(Exception):
         self.span = span
         self.count = count
         if span.atom is not None:
-            what = f"the mention {span.text!r}"
-        elif any(c == "m" for c, _ in span.decorations):
-            what = f"{span.text!r}, the text a comment thread is on,"
+            verb = "removes" if count == 0 else "repeats"
+            message = f"it {verb} the mention {span.text!r}"
         else:
-            what = f"{span.text!r}, highlighted text,"
-        where = (
-            "no longer in the block" if count == 0 else f"in the block {count} times"
-        )
-        super().__init__(f"{what} is {where}")
+            verb = "changes" if count == 0 else "repeats"
+            commented = any(c == "m" for c, _ in span.decorations)
+            which = "has a comment on it" if commented else "is highlighted"
+            message = f"it {verb} {span.text!r}, which {which}"
+        super().__init__(message)
 
 
 def decorate_range(

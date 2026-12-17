@@ -166,14 +166,17 @@ class Pushed:
 def load_snapshot(file: Path) -> Document:
     snapshot = snapshot_path(file)
     if not snapshot.exists():
-        die(f"{file} was not pulled with `notion pull` ({snapshot} is missing)")
+        die(f"Couldn't push {file}: it wasn't pulled with `notion pull`. Pull it first")
     return Document.from_json(json.loads(snapshot.read_text()))
 
 
 def plan_push(session: Session, file: Path) -> tuple[Document, Tree, Document, Plan]:
     pulled = load_snapshot(file)
     if url_in_frontmatter(file) != pulled.url:
-        die(f"the notion-url in {file} is not the page it was pulled from")
+        die(
+            f"Couldn't push {file}: its notion-url isn't the page it was pulled from. "
+            "Undo that change"
+        )
     tree = load_tree(session, pulled.page_id)
     now = document(session, tree, pulled.url, None)
     return pulled, tree, now, plan(pulled, file.read_text(), now, tree)
@@ -194,7 +197,11 @@ def push(
     edited = file.read_text()
     write(file, after)
     if problems:
-        die("after the push: " + "; ".join(problems))
+        die(
+            "The push went through, but "
+            + "; ".join(problems)
+            + ". Check the page in Notion"
+        )
     unexpected = list(
         difflib.unified_diff(
             edited.splitlines(), after.lines, "your file", "Notion now", lineterm=""

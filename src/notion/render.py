@@ -41,6 +41,18 @@ LANGUAGES = {
     "yaml": "YAML",
 }
 FENCE_OF = {v: k for k, v in LANGUAGES.items()}
+# How messages name the kinds of block push can't edit.
+KIND_NAMES = {
+    "image": "an image",
+    "table": "a table",
+    "callout": "a callout",
+    "page": "a link to a subpage",
+    "video": "a video",
+    "file": "a file",
+    "bookmark": "a bookmark",
+    "transclusion_reference": "a synced block",
+    "alias": "a link to a page",
+}
 # Titles of the toggle under a diagram's image that holds its d2 source.
 D2_SOURCE_TOGGLES = {"d2 source", "diagram code"}
 
@@ -173,7 +185,12 @@ class Renderer:
             shown = richtext.visible(richtext.from_notion(title), names(self.tree))
             return richtext.to_markdown(shown), "", richtext.to_notion(shown)
         except Unrepresentable as e:
-            return display(title, self.tree.users), f"it has {e}", title
+            del e
+            return (
+                display(title, self.tree.users),
+                "it contains formatting or a Notion element push can't write",
+                title,
+            )
 
     def render_children(
         self, parent: str, indent: str, child_indent: str, previous_kind: str = ""
@@ -265,7 +282,7 @@ class Renderer:
             code_id=code_id,
         )
         if "```" in source:
-            view.read_only = "its source contains ```"
+            view.read_only = "its code contains ```"
         self.views[image_id] = view
 
     def render_block(
@@ -314,12 +331,12 @@ class Renderer:
             for line in source.split("\n"):
                 self.add(indent, line)
             self.add(indent, "```")
-            reason = "its source contains ```" if "```" in source else ""
+            reason = "its code contains ```" if "```" in source else ""
         elif kind == "divider":
             self.add(indent, "---")
         else:
             self.render_other(bid, block, indent)
-            reason = f"push can't edit {kind} blocks"
+            reason = "it's " + KIND_NAMES.get(kind, f"a {kind.replace('_', ' ')} block")
             content = None
         own_end = len(self.lines)
         view = View(
@@ -341,7 +358,7 @@ class Renderer:
             and not toggleable
             and re.match(r"(#{1,4} |[-*>] |\d+\. |```|---$|<details>|\||!\[)", md)
         ):
-            view.read_only = "its text starts like other Markdown"
+            view.read_only = "its text starts with Markdown syntax"
         self.views[bid] = view
         if kind in ("table", "page"):
             return
