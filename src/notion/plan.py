@@ -16,14 +16,14 @@ import difflib
 from dataclasses import dataclass, field
 
 from notion import richtext
-from notion.api import Tree
+from notion.api import NotionError, Tree
 from notion.parse import ParseError, leaf_blocks, own_content
 from notion.render import TITLE, Content, Document, View, names, title_of
 from notion.richtext import LostSpan, Unrepresentable
 
 
-class Refused(Exception):
-    pass
+class Refused(NotionError):
+    """Push won't make the change, for the reason given."""
 
 
 @dataclass

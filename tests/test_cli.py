@@ -5,8 +5,6 @@ from pathlib import Path
 
 def test_a_refused_push_says_why_without_a_traceback(tmp_path: Path) -> None:
     """A refusal is an error message, not a crash."""
-    from notion.plan import Refused
-
     script = (
         "import sys\n"
         "from notion import cli\n"
@@ -20,6 +18,5 @@ def test_a_refused_push_says_why_without_a_traceback(tmp_path: Path) -> None:
     result = subprocess.run(
         [sys.executable, "-c", script], capture_output=True, text=True, cwd=tmp_path
     )
-    assert Refused
     assert result.returncode == 1
     assert result.stderr == "error: the frontmatter has changed\n"
