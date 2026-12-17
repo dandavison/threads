@@ -53,8 +53,6 @@ KIND_NAMES = {
     "transclusion_reference": "a synced block",
     "alias": "a link to a page",
 }
-# Titles of the toggle under a diagram's image that holds its d2 source.
-D2_SOURCE_TOGGLES = {"d2 source", "diagram code"}
 
 
 @dataclass
@@ -244,10 +242,11 @@ class Renderer:
         return rendered
 
     def is_d2_source(self, bid: str) -> bool:
+        """Whether the block, which follows an image, is the image's source: a
+        toggle holding only a code block. Its title is not read. The source is
+        taken to be d2, the only language push renders."""
         block = self.tree.blocks[bid]
         if block.get("type") != "toggle":
-            return False
-        if display(title_of(block)).strip() not in D2_SOURCE_TOGGLES:
             return False
         children = self.tree.children(bid)
         return (
