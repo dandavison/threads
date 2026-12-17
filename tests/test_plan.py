@@ -172,3 +172,13 @@ def test_a_change_in_notion_to_another_block_is_kept() -> None:
     )
     [op] = plan(pulled, text, now, tree).ops
     assert isinstance(op, Update) and op.view.id == built.ids["Alpha has a comment."]
+
+
+def test_a_paragraph_marked_toggleable_is_a_paragraph() -> None:
+    """Notion ignores `toggleable` on a paragraph; only headings toggle."""
+    page = [
+        B("text", "Shows a diagram.", [B("text", "Child.")], format={"toggleable": True}),
+        B("text", "After."),
+    ]
+    doc, _ = doc_of(build("Title", page))
+    assert doc.markdown().endswith("# Title\n\nShows a diagram.\n\nChild.\n\nAfter.\n")
