@@ -80,3 +80,40 @@ def test_pull_imports_comment_threads_unless_told_not_to(tmp_path: Path) -> None
 
     assert pulled_with(["https://www.notion.so/x", "x.md"]) == "True"
     assert pulled_with(["https://www.notion.so/x", "x.md", "--no-comments"]) == "False"
+
+
+def sync_with(tmp_path: Path, file_text: str) -> subprocess.CompletedProcess:
+    """`notion sync` on a file pulled as "pulled\\n", with pull and push stubbed."""
+    (tmp_path / "x.md").write_text(file_text)
+    script = (
+        "import sys\n"
+        "from notion import cli\n"
+        "class Pulled:\n"
+        "    def markdown(self): return 'pulled\\n'\n"
+        "cli.sync.load_snapshot = lambda file: Pulled()\n"
+        "cli.sync.url_in_frontmatter = lambda file: 'https://www.notion.so/x'\n"
+        "cli.sync.pull = lambda *a, **k: print('pull')\n"
+        "cli.push_file = lambda *a, **k: print('push')\n"
+        "cli.Session.from_chrome = classmethod(lambda cls, profile=None: None)\n"
+        "sys.argv = ['notion', 'sync', 'x.md']\n"
+        "cli.main()\n"
+    )
+    return subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        cwd=tmp_path,
+        check=True,
+    )
+
+
+def test_sync_pulls_a_file_without_edits(tmp_path: Path) -> None:
+    result = sync_with(tmp_path, "pulled\n")
+    assert result.stdout == "pull\n"
+    assert result.stderr == "No edits since the last pull: pulling\n"
+
+
+def test_sync_pushes_a_file_with_edits(tmp_path: Path) -> None:
+    result = sync_with(tmp_path, "edited\n")
+    assert result.stdout == "push\n"
+    assert result.stderr == "Edits since the last pull: pushing\n"
