@@ -20,7 +20,7 @@ from notion import apply as applying
 from notion import comments, richtext
 from notion.api import Session, Tree, die, load_tree, log, page_id_of
 from notion.parse import mark_read_only
-from notion.plan import Delete, Insert, Plan, Update, plan
+from notion.plan import Delete, Insert, Plan, Refused, Update, plan
 from notion.render import TITLE, Content, Document, display, render, title_of
 
 
@@ -190,6 +190,7 @@ def push(
     now: Document,
     the_plan: Plan,
 ) -> Pushed:
+    check_unchanged_since_planned(session, tree, the_plan)
     applying.apply(session, pulled.page_id, pulled.space_id, the_plan)
     after_tree = load_tree(session, pulled.page_id)
     after = document(session, after_tree, pulled.url, file.with_suffix(""))
@@ -208,6 +209,34 @@ def push(
         )
     )
     return Pushed(the_plan, unexpected)
+
+
+def check_unchanged_since_planned(session: Session, tree: Tree, the_plan: Plan) -> None:
+    """Refuse if a block the plan changes has changed in Notion since the plan was
+    made from `tree`, as while push asked whether to go ahead. A block's version
+    rises with every change to it, including formatting the file doesn't show.
+    The page's title is compared instead, as the page's version rises whenever a
+    block is added under it."""
+    line_of: dict[str, int] = {}
+    for op in the_plan.ops:
+        if isinstance(op, Insert):
+            continue
+        v = op.view
+        ids = [v.id, v.toggle_id, v.code_id] if v.kind == "d2" else [v.id]
+        for bid in ids:
+            line_of[tree.page_id if bid == TITLE else bid] = v.own_start + 1
+    current = session.records("block", list(line_of), missing_ok=True)
+    for bid, line in line_of.items():
+        then, now = tree.blocks[bid], current.get(bid)
+        if bid == tree.page_id:
+            changed = now is None or title_of(now) != title_of(then)
+        else:
+            changed = now is None or now.get("version") != then.get("version")
+        if changed:
+            raise Refused(
+                f"Couldn't push line {line}: it has changed in Notion since your "
+                "pull. Commit, pull, and redo your edit"
+            )
 
 
 def verify(
