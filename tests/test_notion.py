@@ -384,7 +384,8 @@ def test_a_page_of_every_kind_of_block_pulls_and_pushes_nothing(make_page) -> No
             "## Heading one\n\nIntro.\n\n<details><summary><h2>A toggle heading</h2>"
             "</summary>\n\nUnder the heading.\n\n```d2\nx -> y\n```\n\n</details>"
         ),
-        "<details><summary>A toggleable paragraph</summary>\n\n- child item\n\n</details>",
+        # Notion ignores `toggleable` on a paragraph.
+        "A toggleable paragraph\n\n- child item\n",
         "<details><summary>A toggle list</summary>\n\nIn the toggle.\n\n</details>",
         "```d2\np -> q\n```",
         "```python\nprint(1)\n```\n\n```text\nplain words\n```",

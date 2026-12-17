@@ -69,8 +69,8 @@ class Content:
 
 @dataclass
 class View:
-    """A block as rendered. `kind` is the Notion type, or `toggle_heading`,
-    `toggle_text`, or `d2` for a diagram: an image (the block `id`) followed by a
+    """A block as rendered. `kind` is the Notion type, or `toggle_heading`, or
+    `d2` for a diagram: an image (the block `id`) followed by a
     toggle (`toggle_id`) holding its source in a code block (`code_id`)."""
 
     id: str
@@ -277,14 +277,13 @@ class Renderer:
         start = len(self.lines)
         content = Content(kind, title)
         child_indent = indent
-        toggleable = bool(fmt.get("toggleable")) and kind in (*HEADINGS, "text")
+        # Notion shows only a heading as a toggle; a paragraph can keep the
+        # flag from having been a toggle, and Notion ignores it.
+        toggleable = bool(fmt.get("toggleable")) and kind in HEADINGS
         if toggleable:
-            level = HEADINGS.get(kind, 0)
-            content = Content(
-                "toggle_heading" if level else "toggle_text", title, level=level
-            )
-            summary = f"<h{level}>{md}</h{level}>" if level else md
-            self.add(indent, f"<details><summary>{summary}</summary>")
+            level = HEADINGS[kind]
+            content = Content("toggle_heading", title, level=level)
+            self.add(indent, f"<details><summary><h{level}>{md}</h{level}></summary>")
         elif kind == "toggle":
             self.add(indent, f"<details><summary>{md}</summary>")
         elif kind in HEADINGS:

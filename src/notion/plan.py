@@ -82,10 +82,7 @@ def owners(doc: Document) -> list[str | None]:
         for i in range(view.own_start, view.own_end):
             owner[i] = view.id
     for view in doc.views.values():
-        if (
-            view.kind in ("toggle", "toggle_text", "toggle_heading")
-            and view.end > view.own_end
-        ):
+        if view.kind in ("toggle", "toggle_heading") and view.end > view.own_end:
             owner[view.end - 1] = view.id  # its </details>
     return owner
 
@@ -255,10 +252,7 @@ def insert_at(doc: Document, line: int, new_lines: list[str]) -> list[Op]:
             continue
         if view.own_end <= line and (
             line < view.end
-            or (
-                line == view.end
-                and view.kind not in ("toggle", "toggle_text", "toggle_heading")
-            )
+            or (line == view.end and view.kind not in ("toggle", "toggle_heading"))
         ):
             parent = view.id
             break

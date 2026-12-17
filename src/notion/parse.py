@@ -36,7 +36,7 @@ def own_content(kind: str, lines: list[str], indent: str, old: Content) -> Conte
         if len(lines) != 1 or not lines[0].startswith("# "):
             raise ParseError("the title must be one line starting with `# `")
         return Content(TITLE, rich(lines[0][2:]))
-    if kind in ("toggle", "toggle_text", "toggle_heading"):
+    if kind in ("toggle", "toggle_heading"):
         if len(lines) != 1:
             raise ParseError("a toggle's <details><summary> must be one line")
         m = re.fullmatch(r"<details><summary>(.*)</summary>", lines[0])
