@@ -187,3 +187,16 @@ def test_a_paragraph_marked_toggleable_is_a_paragraph() -> None:
     ]
     doc, _ = doc_of(build("Title", page))
     assert doc.markdown().endswith("# Title\n\nShows a diagram.\n\nChild.\n\nAfter.\n")
+
+
+def test_the_plan_lists_changes_by_block_and_diffs_the_file() -> None:
+    from notion.sync import describe, file_diff
+
+    built = build("Title", PAGE)
+    doc, tree = doc_of(built)
+    text = doc.markdown().replace("Gamma.", "Gamma, edited.")
+    the_plan = plan(doc, text, doc, tree)
+    assert describe(doc, the_plan) == ["Update text at line 11"]
+    diff = file_diff(doc, text, "doc.md")
+    assert diff[:3] == ["--- a/doc.md", "+++ b/doc.md", "@@ -8,7 +8,7 @@"]
+    assert "-Gamma." in diff and "+Gamma, edited." in diff
