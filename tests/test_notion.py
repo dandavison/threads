@@ -539,3 +539,48 @@ def test_an_edit_keeps_mentions_live(make_page, session, root) -> None:
     page.edit(f"@{ROOT_TITLE}", "the tests")
     with pytest.raises(Refused, match="it removes the mention '@notion tests'"):
         sync.plan_push(page.session, page.file)
+
+
+def set_title_in_notion(page: Page, text: str, title: list) -> None:
+    space = page.tree().space_id
+    page.session.save(
+        [
+            {
+                "pointer": {
+                    "table": "block",
+                    "id": page.built.ids[text],
+                    "spaceId": space,
+                },
+                "path": ["properties", "title"],
+                "command": "set",
+                "args": title,
+            }
+        ],
+        space,
+    )
+
+
+def test_an_edit_in_notion_while_push_asks_is_not_overwritten(make_page) -> None:
+    page = make_page(PAGE)
+    page.pull()
+    page.edit("Gamma.", "Gamma, from the file.")
+    pulled, tree, now, plan = sync.plan_push(page.session, page.file)
+    # Someone edits the block while push waits for y.
+    set_title_in_notion(page, "Gamma.", [["Gamma, from Notion."]])
+    with pytest.raises(Refused, match="it has changed in Notion since your pull"):
+        sync.push(page.session, page.file, pulled, tree, now, plan)
+    assert title_of(page.block("Gamma.")) == [["Gamma, from Notion."]]
+
+
+def test_a_formatting_change_in_notion_while_push_asks_is_not_overwritten(
+    make_page,
+) -> None:
+    page = make_page(PAGE)
+    page.pull()
+    page.edit("Gamma.", "Gamma, from the file.")
+    pulled, tree, now, plan = sync.plan_push(page.session, page.file)
+    # A colour the Markdown doesn't show.
+    set_title_in_notion(page, "Gamma.", [["Gamma.", [["h", "red"]]]])
+    with pytest.raises(Refused, match="it has changed in Notion since your pull"):
+        sync.push(page.session, page.file, pulled, tree, now, plan)
+    assert title_of(page.block("Gamma.")) == [["Gamma.", [["h", "red"]]]]
