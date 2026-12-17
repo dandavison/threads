@@ -71,7 +71,9 @@ def test_an_edit_keeps_a_comment_on_its_text() -> None:
 
 
 def test_an_edit_dropping_a_comments_text_is_refused() -> None:
-    with pytest.raises(Refused, match="detach a comment thread"):
+    with pytest.raises(
+        Refused, match="'comment', the text a comment thread is on, is no longer in"
+    ):
         plan_edit({"Alpha has a comment.": "Alpha has nothing."})
 
 

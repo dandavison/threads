@@ -58,7 +58,9 @@ def test_an_edit_keeps_mentions_live() -> None:
 
 def test_an_edit_removing_a_mention_is_refused() -> None:
     old = from_notion(MENTION)
-    with pytest.raises(LostSpan, match="the mention '@Ada Lovelace' no longer occurs"):
+    with pytest.raises(
+        LostSpan, match="the mention '@Ada Lovelace' is no longer in the block"
+    ):
         with_kept_spans(
             from_markdown("Someone said so on @2026-12-31"), kept_spans(old, NAMES)
         )

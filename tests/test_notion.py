@@ -180,7 +180,7 @@ def test_edits_that_would_lose_a_comment_thread_are_refused(make_page) -> None:
     page.pull()
     before = page.tree()
     page.edit("Alpha has a comment.", "Alpha has nothing.")
-    with pytest.raises(Refused, match="detach a comment thread"):
+    with pytest.raises(Refused, match="the text a comment thread is on"):
         sync.plan_push(page.session, page.file)
     page.edit("Alpha has nothing.", "Alpha has a comment.")
     page.edit("Beta has a block comment.\n\n", "")
@@ -535,5 +535,5 @@ def test_an_edit_keeps_mentions_live(make_page, session, root) -> None:
     page.push()
     assert title_of(page.tree().blocks[first]) == [["Yes: "], *as_stored, ["."]]
     page.edit(f"@{ROOT_TITLE}", "the tests")
-    with pytest.raises(Refused, match="would detach a comment thread or mention"):
+    with pytest.raises(Refused, match="the mention '@notion tests' is no longer in"):
         sync.plan_push(page.session, page.file)
