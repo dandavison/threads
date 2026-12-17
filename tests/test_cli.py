@@ -16,7 +16,11 @@ def test_a_refused_push_says_why_without_a_traceback(tmp_path: Path) -> None:
         "cli.main()\n"
     )
     result = subprocess.run(
-        [sys.executable, "-c", script], capture_output=True, text=True, cwd=tmp_path
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        cwd=tmp_path,
+        check=False,
     )
     assert result.returncode == 1
     assert result.stderr == "error: the frontmatter has changed\n"
