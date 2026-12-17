@@ -151,10 +151,25 @@ def review(
     os.execvp("delta", ["delta", "tui", str(file.resolve())])
 
 
-@app.command()
-def skill() -> None:
-    """Print the skill for agents using these commands."""
-    print(skill_text(), end="")
+def print_agent_instructions(value: bool) -> None:
+    if value:
+        print(skill_text(), end="")
+        raise typer.Exit()
+
+
+@app.callback()
+def options(
+    agent_instructions: Annotated[
+        bool,
+        typer.Option(
+            "--agent-instructions",
+            help="Print the skill for agents using these commands, and exit.",
+            callback=print_agent_instructions,
+            is_eager=True,
+        ),
+    ] = False,
+) -> None:
+    pass
 
 
 def skill_text() -> str:
