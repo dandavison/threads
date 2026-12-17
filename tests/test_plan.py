@@ -71,15 +71,21 @@ def test_an_edit_keeps_a_comment_on_its_text() -> None:
 
 
 def test_an_edit_dropping_a_comments_text_is_refused() -> None:
-    with pytest.raises(
-        Refused, match="'comment', the text a comment thread is on, is no longer in"
-    ):
+    with pytest.raises(Refused) as e:
         plan_edit({"Alpha has a comment.": "Alpha has nothing."})
+    assert str(e.value) == (
+        "Couldn't push line 7: it changes 'comment', which has a comment on it. "
+        "Make this edit in Notion"
+    )
 
 
 def test_deleting_a_block_with_a_comment_thread_is_refused() -> None:
-    with pytest.raises(Refused, match="never deletes comment threads"):
+    with pytest.raises(Refused) as e:
         plan_edit({"Beta has a block comment.\n\n": ""})
+    assert str(e.value) == (
+        "Couldn't push: it deletes line 9, which has a comment on it. "
+        "Delete the comment in Notion first"
+    )
 
 
 def test_deleting_a_block_without_threads_deletes_it() -> None:
@@ -133,7 +139,7 @@ def test_editing_a_diagram_updates_it() -> None:
 
 
 def test_editing_a_block_with_a_mention_is_refused() -> None:
-    with pytest.raises(Refused, match="can't edit"):
+    with pytest.raises(Refused, match="Make this edit in Notion$"):
         plan_edit({"‣ mentioned": "‣ mentioned again"})
 
 
@@ -150,8 +156,11 @@ def test_editing_the_title_updates_the_page_title() -> None:
 
 
 def test_editing_the_frontmatter_is_refused() -> None:
-    with pytest.raises(Refused, match="frontmatter"):
+    with pytest.raises(Refused) as e:
         plan_edit({"notion-url: https://www.notion.so/page": "notion-url: x"})
+    assert (
+        str(e.value) == "Couldn't push: the frontmatter has changed. Undo that change"
+    )
 
 
 def test_a_block_changed_in_notion_since_the_pull_is_refused() -> None:
@@ -160,8 +169,12 @@ def test_a_block_changed_in_notion_since_the_pull_is_refused() -> None:
     built.records["block"][built.ids["Gamma."]]["properties"]["title"] = [["Gamma!"]]
     now, tree = doc_of(built)
     text = pulled.markdown().replace("Gamma.", "Gamma, edited.")
-    with pytest.raises(Refused, match="changed in Notion"):
+    with pytest.raises(Refused) as e:
         plan(pulled, text, now, tree)
+    assert str(e.value) == (
+        "Couldn't push line 11: it has changed in Notion since your pull. "
+        "Commit, pull, and redo your edit"
+    )
 
 
 def test_a_change_in_notion_to_another_block_is_kept() -> None:

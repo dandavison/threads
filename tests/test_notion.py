@@ -180,11 +180,13 @@ def test_edits_that_would_lose_a_comment_thread_are_refused(make_page) -> None:
     page.pull()
     before = page.tree()
     page.edit("Alpha has a comment.", "Alpha has nothing.")
-    with pytest.raises(Refused, match="the text a comment thread is on"):
+    with pytest.raises(
+        Refused, match="which has a comment on it. Make this edit in Notion"
+    ):
         sync.plan_push(page.session, page.file)
     page.edit("Alpha has nothing.", "Alpha has a comment.")
     page.edit("Beta has a block comment.\n\n", "")
-    with pytest.raises(Refused, match="never deletes comment threads"):
+    with pytest.raises(Refused, match="Delete the comment in Notion first"):
         sync.plan_push(page.session, page.file)
     assert records_except(page.tree(), set()) == records_except(before, set())
 
@@ -237,7 +239,7 @@ def test_a_block_edited_in_notion_since_the_pull_is_refused(make_page) -> None:
         page.tree().space_id,
     )
     page.edit("Gamma.", "Gamma, from the file.")
-    with pytest.raises(Refused, match="changed in Notion since the pull"):
+    with pytest.raises(Refused, match="it has changed in Notion since your pull"):
         sync.plan_push(page.session, page.file)
 
 
@@ -449,7 +451,7 @@ def test_editing_an_image_is_refused(make_page) -> None:
     text = page.pull()
     [image] = [ln for ln in text.splitlines() if ln.startswith("![")]
     page.edit(image, image.replace("![]", "![a caption]"))
-    with pytest.raises(Refused, match="can't edit image blocks"):
+    with pytest.raises(Refused, match="it's an image. Make this edit in Notion"):
         sync.plan_push(page.session, page.file)
 
 
@@ -535,5 +537,5 @@ def test_an_edit_keeps_mentions_live(make_page, session, root) -> None:
     page.push()
     assert title_of(page.tree().blocks[first]) == [["Yes: "], *as_stored, ["."]]
     page.edit(f"@{ROOT_TITLE}", "the tests")
-    with pytest.raises(Refused, match="the mention '@notion tests' is no longer in"):
+    with pytest.raises(Refused, match="it removes the mention '@notion tests'"):
         sync.plan_push(page.session, page.file)
