@@ -215,3 +215,17 @@ def test_the_plan_lists_changes_by_block_and_diffs_the_file() -> None:
     diff = file_diff(doc, text, "doc.md")
     assert diff[:3] == ["--- a/doc.md", "+++ b/doc.md", "@@ -8,7 +8,7 @@"]
     assert "-Gamma." in diff and "+Gamma, edited." in diff
+
+
+def test_a_toggle_holding_only_code_after_an_image_is_the_images_source() -> None:
+    """Whatever the toggle's title: the page's structure says it's the source."""
+    page = [
+        B("image", props={"source": [["attachment:x:d.png"]]}),
+        B(
+            "toggle",
+            "anything",
+            [B("code", "x -> y", props={"language": [["Plain Text"]]})],
+        ),
+    ]
+    doc, _ = doc_of(build("Title", page))
+    assert doc.markdown().endswith("# Title\n\n```d2\nx -> y\n```\n")
