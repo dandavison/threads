@@ -90,6 +90,13 @@ def push(
     dry_run: Annotated[
         bool, typer.Option("--dry-run", help="print the changes and stop")
     ] = False,
+    pause: Annotated[
+        bool,
+        typer.Option(
+            "--pause",
+            help="wait for Enter before exiting, for a window that closes on exit",
+        ),
+    ] = False,
     profile: Profile = None,
 ) -> None:
     """Push the file's edits since the pull to the page, as changes to the blocks
@@ -103,7 +110,27 @@ def push(
 
     After pushing it checks that no other block changed and that every comment
     thread is still anchored, then rewrites the file as Notion now has it."""
-    file = file.resolve()
+    try:
+        push_file(file.resolve(), yes, dry_run, profile)
+    except NotionError as e:
+        if not pause:
+            raise
+        print(f"error: {e}", file=sys.stderr)
+        wait_for_enter()
+        raise typer.Exit(1) from e
+    if pause:
+        wait_for_enter()
+
+
+def wait_for_enter() -> None:
+    print("press enter ", end="", file=sys.stderr, flush=True)
+    try:
+        input()
+    except EOFError:
+        pass
+
+
+def push_file(file: Path, yes: bool, dry_run: bool, profile: str | None) -> None:
     session = Session.from_chrome(profile)
     pulled, tree, now, plan = sync.plan_push(session, file)
     if not plan:
@@ -111,9 +138,9 @@ def push(
         return
     title = display((tree.page().get("properties") or {}).get("title"))
     if dry_run:
-        sync.log_plan(pulled, plan)
+        sync.show_plan(pulled, plan, file)
         return
-    if not yes and not confirm(pulled, plan, title):
+    if not yes and not confirm(pulled, plan, title, file):
         raise NotionError("not pushed")
     pushed = sync.push(session, file, pulled, tree, now, plan)
     print(
@@ -122,8 +149,7 @@ def push(
     )
     if pushed.unexpected:
         print("Notion renders the page differently from your file:", file=sys.stderr)
-        for line in pushed.unexpected:
-            print(line, file=sys.stderr)
+        sync.show_diff(pushed.unexpected)
 
 
 @app.command()

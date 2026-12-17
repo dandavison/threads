@@ -9,7 +9,9 @@ directory (`.git/notion/dir/name.md.json`); push compares the file with it.
 import difflib
 import json
 import re
+import shutil
 import subprocess
+import sys
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -245,38 +247,53 @@ def verify(
 
 
 def describe(pulled: Document, the_plan: Plan) -> list[str]:
-    """The plan, one change per paragraph, for a person to check."""
+    """The plan, one block change per line, for a person to check."""
     out = []
     for op in the_plan.ops:
         if isinstance(op, Update):
             v = op.view
             what = "diagram" if v.kind == "d2" else "title" if v.id == TITLE else v.kind
-            threads = (
-                f" ({op.threads} comment thread(s) stay attached)" if op.threads else ""
-            )
-            out.append(f"Update {what} at line {v.own_start + 1}{threads}:")
+            line = f"Update {what} at line {v.own_start + 1}"
             if v.kind == "d2":
-                out.append(
-                    "  re-render its image, replacing the image block"
-                    " (its comment threads move to the new one)"
-                )
-            old, new = text_of(op.old).split("\n"), text_of(op.new).split("\n")
-            diff = difflib.unified_diff(old, new, n=2, lineterm="")
-            out += [f"  {line}" for line in list(diff)[2:]]
+                line += ", replacing its image with one rendered from the new source"
+            if op.threads:
+                line += f" ({op.threads} comment thread(s) stay attached)"
+            out.append(line)
         elif isinstance(op, Delete):
-            v = op.view
-            out.append(f"Delete {v.kind} at line {v.own_start + 1}:")
-            out += [f"  - {line}" for line in pulled.lines[v.own_start : v.own_end]]
+            out.append(f"Delete {op.view.kind} at line {op.view.own_start + 1}")
         else:
-            where = (
-                "after the previous new block"
-                if op.after_insert
-                else (f"after block {op.after}" if op.after else "first in its parent")
-            )
-            out.append(f"Insert {op.new.kind} {where}:")
-            out += [f"  + {line}" for line in text_of(op.new).split("\n")]
-        out.append("")
+            out.append(f"Insert {op.new.kind}: {text_of(op.new).split(chr(10))[0]}")
     return out
+
+
+def file_diff(pulled: Document, edited: str, name: str) -> list[str]:
+    """The file's changes since the pull, as a unified diff."""
+    return list(
+        difflib.unified_diff(
+            pulled.lines,
+            edited.removesuffix("\n").split("\n"),
+            f"a/{name}",
+            f"b/{name}",
+            lineterm="",
+        )
+    )
+
+
+def show_diff(lines: list[str]) -> None:
+    """Print a diff to stderr, rendered by delta if stderr is a terminal and
+    delta is on PATH."""
+    text = "\n".join(lines) + "\n"
+    delta = shutil.which("delta")
+    if delta and sys.stderr.isatty():
+        subprocess.run(
+            [delta, "--paging=never"],
+            input=text,
+            text=True,
+            stdout=sys.stderr,
+            check=False,
+        )
+    else:
+        sys.stderr.write(text)
 
 
 def text_of(content: Content) -> str:
@@ -286,6 +303,8 @@ def text_of(content: Content) -> str:
     return richtext.to_markdown(richtext.from_notion(content.title))
 
 
-def log_plan(pulled: Document, the_plan: Plan) -> None:
+def show_plan(pulled: Document, the_plan: Plan, file: Path) -> None:
+    root, _ = worktree(file)
+    show_diff(file_diff(pulled, file.read_text(), str(file.relative_to(root))))
     for line in describe(pulled, the_plan):
         log(line)
