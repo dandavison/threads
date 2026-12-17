@@ -57,3 +57,26 @@ def test_pause_waits_for_enter_after_an_error_and_keeps_its_status(
     result = run_push(tmp_path, ["--pause", "x.md"], "\n")
     assert result.returncode == 1
     assert result.stderr == "error: the frontmatter has changed\npress enter "
+
+
+def test_pull_imports_comment_threads_unless_told_not_to(tmp_path: Path) -> None:
+    def pulled_with(args: list[str]) -> str:
+        script = (
+            "import sys\n"
+            "from notion import cli\n"
+            "cli.sync.pull = lambda session, url, file, with_comments: print(with_comments)\n"
+            "cli.Session.from_chrome = classmethod(lambda cls, profile=None: None)\n"
+            f"sys.argv = ['notion', 'pull', *{args!r}]\n"
+            "cli.main()\n"
+        )
+        result = subprocess.run(
+            [sys.executable, "-c", script],
+            capture_output=True,
+            text=True,
+            cwd=tmp_path,
+            check=True,
+        )
+        return result.stdout.strip()
+
+    assert pulled_with(["https://www.notion.so/x", "x.md"]) == "True"
+    assert pulled_with(["https://www.notion.so/x", "x.md", "--no-comments"]) == "False"
