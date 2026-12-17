@@ -301,12 +301,21 @@ def replace_range(
 
 
 class LostSpan(Exception):
+    """The text a kept span covered doesn't occur exactly once in the new text."""
+
     def __init__(self, span: KeptSpan, count: int) -> None:
         self.span = span
         self.count = count
-        what = "no longer occurs" if count == 0 else f"occurs {count} times"
-        kind = "the mention" if span.atom is not None else "the text"
-        super().__init__(f"{kind} {span.text!r} {what}")
+        if span.atom is not None:
+            what = f"the mention {span.text!r}"
+        elif any(c == "m" for c, _ in span.decorations):
+            what = f"{span.text!r}, the text a comment thread is on,"
+        else:
+            what = f"{span.text!r}, highlighted text,"
+        where = (
+            "no longer in the block" if count == 0 else f"in the block {count} times"
+        )
+        super().__init__(f"{what} is {where}")
 
 
 def decorate_range(

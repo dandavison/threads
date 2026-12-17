@@ -325,7 +325,8 @@ def check_against_now(op: Op, pulled: Document, now: Document, tree: Tree) -> No
         kept = richtext.with_kept_spans(new_segments, spans)
     except LostSpan as e:
         raise Refused(
-            f"the edit to the block at line {view.own_start + 1} would detach a "
-            f"comment thread or mention: {e}"
+            f"the edit to the block at line {view.own_start + 1}: {e}. Push keeps "
+            "comment threads, highlights and mentions only on text left as it was, "
+            "once in its block; make this edit in Notion"
         ) from e
     op.title = richtext.to_notion(kept)
