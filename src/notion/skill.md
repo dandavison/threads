@@ -35,8 +35,9 @@ Picking up changes made in Notion: commit your edits, run `notion sync <file>`
 If push refuses because a block changed in Notion since the pull: commit, pull,
 look at `git diff` to see the change in Notion, and redo your edit on top of it.
 
-In delta tui, if the person's config binds it: ctrl+p opens a tmux popup running
-`notion sync` on the file.
+In delta tui, if the person's config binds them: ctrl+p opens a tmux popup running
+`notion sync` on the file, and ctrl+o opens the page in the browser at the block
+under the cursor, or the block a comment is on, with `notion open <file>:<line>`.
 
 ## Rules
 
@@ -77,5 +78,7 @@ delta tui. Read and answer threads as the delta skill describes.
 {{help pull}}
 
 {{help push}}
+
+{{help open}}
 
 {{help review}}

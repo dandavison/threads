@@ -18,7 +18,7 @@ from pathlib import Path
 
 from notion import apply as applying
 from notion import comments, richtext
-from notion.api import Session, Tree, die, load_tree, log, page_id_of
+from notion.api import Session, Tree, die, load_tree, log, page_id_of, page_url
 from notion.parse import mark_read_only
 from notion.plan import Delete, Insert, Plan, Refused, Update, plan
 from notion.render import TITLE, Content, Document, display, render, title_of
@@ -166,7 +166,7 @@ class Pushed:
 def load_snapshot(file: Path) -> Document:
     snapshot = snapshot_path(file)
     if not snapshot.exists():
-        die(f"Couldn't push {file}: it wasn't pulled with `notion pull`. Pull it first")
+        die(f"{file} wasn't pulled with `notion pull`. Pull it first")
     return Document.from_json(json.loads(snapshot.read_text()))
 
 
@@ -344,3 +344,26 @@ def show_plan(pulled: Document, the_plan: Plan, file: Path) -> None:
     show_diff(file_diff(pulled, file.read_text(), str(file.relative_to(root))))
     for line in describe(pulled, the_plan):
         log(line)
+
+
+def url_of_line(pulled: Document, text: str, line: int) -> str:
+    """The URL of the block that line `line` (from 1) of `text`, the file as
+    edited since `pulled`, came from; the page's URL for a line of no block."""
+    lines = text.removesuffix("\n").split("\n")
+    if not 1 <= line <= len(lines):
+        die(f"Couldn't open line {line}: the file has {len(lines)} lines.")
+    j = line - 1
+    matcher = difflib.SequenceMatcher(None, pulled.lines, lines, autojunk=False)
+    tag, i1, _, j1, _ = next(op for op in matcher.get_opcodes() if op[3] <= j < op[4])
+    if tag != "equal":
+        die(
+            f"Couldn't open line {line}: it was edited since the last pull. "
+            "Open a line near it, or push first."
+        )
+    i = i1 + j - j1
+    holding = [v for v in pulled.views.values() if v.start <= i < v.end]
+    url = page_url(pulled.page_id)
+    if not holding:
+        return url
+    view = min(holding, key=lambda v: v.end - v.start)
+    return url if view.id == TITLE else f"{url}#{view.id.replace('-', '')}"

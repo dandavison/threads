@@ -1,6 +1,7 @@
 """`notion`: work on Notion pages as Markdown files."""
 
 import os
+import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -138,6 +139,27 @@ def sync_(
             sync.pull(Session.from_chrome(profile), url, path, True)
 
     paused(run, pause)
+
+
+@app.command(name="open")
+def open_(
+    location: Annotated[
+        str,
+        typer.Argument(
+            metavar="FILE:LINE", help="a file written by `notion pull`, and a line"
+        ),
+    ],
+) -> None:
+    """Open the page in the browser at the block a line of the file came from. The
+    line can be one moved by edits since the last pull, but not one edited."""
+    name, _, line = location.rpartition(":")
+    if not name or not line.isdigit():
+        raise NotionError(
+            f"Couldn't open {location}: give a file and line as FILE:LINE"
+        )
+    path = Path(name).resolve()
+    url = sync.url_of_line(sync.load_snapshot(path), path.read_text(), int(line))
+    subprocess.run(["open", url], check=True)
 
 
 def paused(action: Callable[[], None], pause: bool) -> None:
