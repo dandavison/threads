@@ -6,8 +6,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from notion.api import Session, Tree, die
-from notion.render import Document, display, title_of, user_name
+from threads.notion.api import Session, Tree, die
+from threads.notion.render import Document, display, title_of, user_name
 
 
 def threads_json(session: Session, tree: Tree, doc: Document) -> dict[str, Any]:

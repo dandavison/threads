@@ -14,6 +14,7 @@ lint:
 
 # The owner's copy of the skill.
 skill:
-	uv run notion --agent-instructions > ~/.claude-personal/skills/notion/SKILL.md
+	mkdir -p ~/.claude-personal/skills/threads
+	uv run threads --agent-instructions > ~/.claude-personal/skills/threads/SKILL.md
 
 .PHONY: skill

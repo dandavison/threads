@@ -11,8 +11,8 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
-from notion.api import UUID_RE, Op, Record, Session, Tree
-from notion.apply import Applier
+from threads.notion.api import UUID_RE, Op, Record, Session, Tree
+from threads.notion.apply import Applier
 
 SPACE = "space"
 

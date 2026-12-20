@@ -16,12 +16,12 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
-from notion import apply as applying
-from notion import comments, richtext
-from notion.api import Session, Tree, die, load_tree, log, page_id_of, page_url
-from notion.parse import mark_read_only
-from notion.plan import Delete, Insert, Plan, Refused, Update, plan
-from notion.render import TITLE, Content, Document, display, render, title_of
+from threads.notion import apply as applying
+from threads.notion import comments, richtext
+from threads.notion.api import Session, Tree, die, load_tree, log, page_id_of, page_url
+from threads.notion.parse import mark_read_only
+from threads.notion.plan import Delete, Insert, Plan, Refused, Update, plan
+from threads.notion.render import TITLE, Content, Document, display, render, title_of
 
 
 def worktree(file: Path) -> tuple[Path, Path]:
@@ -40,7 +40,7 @@ def worktree(file: Path) -> tuple[Path, Path]:
         check=False,
     )
     if out.returncode != 0:
-        die(f"{file} is not in a git repository; `notion` works only in one")
+        die(f"{file} is not in a git repository; `threads` works only in one")
     root, git_dir = out.stdout.split("\n")[:2]
     return Path(root), Path(git_dir)
 
@@ -166,7 +166,7 @@ class Pushed:
 def load_snapshot(file: Path) -> Document:
     snapshot = snapshot_path(file)
     if not snapshot.exists():
-        die(f"{file} wasn't pulled with `notion pull`. Pull it first")
+        die(f"{file} wasn't pulled with `threads pull`. Pull it first")
     return Document.from_json(json.loads(snapshot.read_text()))
 
 

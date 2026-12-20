@@ -12,10 +12,6 @@ from pathlib import Path
 
 import pytest
 
-from notion import sync
-from notion.api import NotionError, Record, Session, Tree, load_tree, page_url
-from notion.plan import Refused
-from notion.render import title_of, user_name
 from tests.pages import (
     B,
     Built,
@@ -26,6 +22,10 @@ from tests.pages import (
     png,
     set_op,
 )
+from threads.notion import sync
+from threads.notion.api import NotionError, Record, Session, Tree, load_tree, page_url
+from threads.notion.plan import Refused
+from threads.notion.render import title_of, user_name
 
 pytestmark = pytest.mark.notion
 

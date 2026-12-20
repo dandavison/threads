@@ -11,9 +11,9 @@ import re
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
-from notion import richtext
-from notion.api import Record, Tree, page_url
-from notion.richtext import Unrepresentable
+from threads.notion import richtext
+from threads.notion.api import Record, Tree, page_url
+from threads.notion.richtext import Unrepresentable
 
 HEADINGS = {"header": 1, "sub_header": 2, "sub_sub_header": 3}
 LIST_KINDS = {"bulleted_list", "numbered_list", "to_do"}

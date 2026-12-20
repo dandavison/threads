@@ -1,4 +1,4 @@
-"""`notion`: work on Notion pages as Markdown files."""
+"""`threads`: work on Notion pages as Markdown files."""
 
 import os
 import subprocess
@@ -9,10 +9,10 @@ from typing import Annotated
 
 import typer
 
-from notion import comments, sync
-from notion.api import NotionError, Session, load_tree, page_id_of, page_url
-from notion.confirm import confirm
-from notion.render import display
+from threads.notion import comments, sync
+from threads.notion.api import NotionError, Session, load_tree, page_id_of, page_url
+from threads.notion.confirm import confirm
+from threads.notion.render import display
 
 app = typer.Typer(
     help="Work on Notion pages as Markdown files: pull a page to a file, edit it, "
@@ -95,7 +95,7 @@ def pull(
 
 @app.command()
 def push(
-    file: Annotated[Path, typer.Argument(help="a file written by `notion pull`")],
+    file: Annotated[Path, typer.Argument(help="a file written by `threads pull`")],
     yes: Annotated[bool, typer.Option("--yes", help="push without asking")] = False,
     dry_run: Annotated[
         bool, typer.Option("--dry-run", help="print the changes and stop")
@@ -119,12 +119,12 @@ def push(
 
 @app.command(name="sync")
 def sync_(
-    file: Annotated[Path, typer.Argument(help="a file written by `notion pull`")],
+    file: Annotated[Path, typer.Argument(help="a file written by `threads pull`")],
     pause: Pause = False,
     profile: Profile = None,
 ) -> None:
-    """Push the file if it has edits since the last pull, as `notion push` does,
-    asking first; otherwise pull it, as `notion pull` does."""
+    """Push the file if it has edits since the last pull, as `threads push` does,
+    asking first; otherwise pull it, as `threads pull` does."""
 
     def run() -> None:
         path = file.resolve()
@@ -146,7 +146,7 @@ def open_(
     location: Annotated[
         str,
         typer.Argument(
-            metavar="FILE:LINE", help="a file written by `notion pull`, and a line"
+            metavar="FILE:LINE", help="a file written by `threads pull`, and a line"
         ),
     ],
 ) -> None:
@@ -218,7 +218,7 @@ def review(
     profile: Profile = None,
 ) -> None:
     """Open a pulled file in delta tui. Given a URL, first pull the page to the
-    file with its comment threads, as `notion pull` does."""
+    file with its comment threads, as `threads pull` does."""
     if file is None:
         file = Path(url_or_file)
         if not file.is_file():
@@ -258,7 +258,7 @@ def skill_text() -> str:
     from importlib.resources import files
 
     group = typer.main.get_group(app)
-    root = group.make_context("notion", [], resilient_parsing=True)
+    root = group.make_context("threads", [], resilient_parsing=True)
 
     def help_of(match: re.Match[str]) -> str:
         name = match.group(1)
@@ -272,7 +272,7 @@ def skill_text() -> str:
             text = cmd.get_help(ctx)
         return f"```\n{text}\n```"
 
-    template = (files("notion") / "skill.md").read_text()
+    template = (files("threads") / "skill.md").read_text()
     return re.sub(r"\{\{help ?(\w*)\}\}", help_of, template)
 
 

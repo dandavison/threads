@@ -1,10 +1,10 @@
 import pytest
 
-from notion.api import Tree
-from notion.parse import mark_read_only
-from notion.plan import Delete, Insert, Refused, Update, plan
-from notion.render import Document, render
 from tests.pages import B, Built, build
+from threads.notion.api import Tree
+from threads.notion.parse import mark_read_only
+from threads.notion.plan import Delete, Insert, Refused, Update, plan
+from threads.notion.render import Document, render
 
 URL = "https://www.notion.so/page"
 
@@ -205,7 +205,7 @@ def test_a_paragraph_marked_toggleable_is_a_paragraph() -> None:
 
 
 def test_the_plan_lists_changes_by_block_and_diffs_the_file() -> None:
-    from notion.sync import describe, file_diff
+    from threads.notion.sync import describe, file_diff
 
     built = build("Title", PAGE)
     doc, tree = doc_of(built)

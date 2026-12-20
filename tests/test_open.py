@@ -1,9 +1,9 @@
 import pytest
 
-from notion.api import NotionError, page_url
-from notion.sync import url_of_line
 from tests.pages import build
 from tests.test_plan import PAGE, doc_of
+from threads.notion.api import NotionError, page_url
+from threads.notion.sync import url_of_line
 
 
 def line_of(text: str, line: str) -> int:

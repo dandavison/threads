@@ -2,9 +2,9 @@
 
 import re
 
-from notion import richtext
-from notion.render import HEADINGS, LANGUAGES, TITLE, Content, Document
-from notion.richtext import Unrepresentable
+from threads.notion import richtext
+from threads.notion.render import HEADINGS, LANGUAGES, TITLE, Content, Document
+from threads.notion.richtext import Unrepresentable
 
 LEVEL_KIND = {level + 1: kind for kind, level in HEADINGS.items()}
 
@@ -76,7 +76,7 @@ def own_content(kind: str, lines: list[str], indent: str, old: Content) -> Conte
 
 
 def code_fence(language: str) -> str:
-    from notion.render import FENCE_OF
+    from threads.notion.render import FENCE_OF
 
     return "```" + FENCE_OF.get(language, language.lower().replace(" ", "-"))
 

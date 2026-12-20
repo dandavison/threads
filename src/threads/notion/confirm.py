@@ -3,9 +3,9 @@
 import sys
 from pathlib import Path
 
-from notion.plan import Plan
-from notion.render import Document
-from notion.sync import show_plan
+from threads.notion.plan import Plan
+from threads.notion.render import Document
+from threads.notion.sync import show_plan
 
 
 def confirm(pulled: Document, plan: Plan, title: str, file: Path) -> bool:

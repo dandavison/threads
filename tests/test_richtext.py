@@ -1,6 +1,6 @@
 import pytest
 
-from notion.richtext import (
+from threads.notion.richtext import (
     KeptSpan,
     LostSpan,
     Unrepresentable,

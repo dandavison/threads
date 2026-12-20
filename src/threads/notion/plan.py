@@ -15,11 +15,11 @@ comment threads, or an edit that drops text a comment thread is anchored to.
 import difflib
 from dataclasses import dataclass, field
 
-from notion import richtext
-from notion.api import NotionError, Tree
-from notion.parse import ParseError, leaf_blocks, own_content
-from notion.render import TITLE, Content, Document, View, names, title_of
-from notion.richtext import LostSpan, Unrepresentable
+from threads.notion import richtext
+from threads.notion.api import NotionError, Tree
+from threads.notion.parse import ParseError, leaf_blocks, own_content
+from threads.notion.render import TITLE, Content, Document, View, names, title_of
+from threads.notion.richtext import LostSpan, Unrepresentable
 
 
 class Refused(NotionError):
@@ -186,7 +186,7 @@ def replace_run(doc: Document, views: list[View], new_lines: list[str]) -> list[
                 f"Couldn't push line {v.own_start + 1}: it changes a block that has "
                 "others nested under it. Change only its first line"
             )
-    from notion.parse import dedent
+    from threads.notion.parse import dedent
 
     new_blocks = leaf_blocks(dedent(new_lines, indent))
     old_keys = [v.content.key() if v.content else ("?", v.id) for v in views]
@@ -262,7 +262,7 @@ def insert_at(doc: Document, line: int, new_lines: list[str]) -> list[Op]:
             f"Couldn't push line {line + 1}: the added lines are indented but aren't "
             "under a list item or toggle. Remove the indentation"
         )
-    from notion.parse import dedent
+    from threads.notion.parse import dedent
 
     previous: str | Insert | None = None
     for v in doc.views.values():

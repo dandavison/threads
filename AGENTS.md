@@ -1,6 +1,6 @@
-# notion: instructions for agents
+# threads: instructions for agents
 
-`notion` pulls a Notion page to a Markdown file in a git repository, and pushes edits back as
+`threads` pulls a Notion page to a Markdown file in a git repository, and pushes edits back as
 changes to just the blocks edited. The owner reviews the files in delta tui. It is for the owner
 alone; there are no other users and no backwards compatibility to keep.
 
@@ -22,11 +22,11 @@ Never weaken a refusal to make something work; tell the owner what was refused a
 - `make test-notion`: creates and edits pages in Notion, about 15 minutes. Run it in the background
   and watch its output; piping it through `tail` shows nothing until it ends. Its pages go under
   "notion tests" in the owner's private page "Imported"; a test's page is archived if it passes.
-- Never push to a real shared page to test something. Use `notion push --dry-run`, or a page under
+- Never push to a real shared page to test something. Use `threads push --dry-run`, or a page under
   "notion tests". A pull only reads Notion, but it overwrites the file.
-- `notion --agent-instructions` prints the skill, generated from `src/notion/skill.md` and the
+- `threads --agent-instructions` prints the skill, generated from `src/threads/skill.md` and the
   commands' help. After changing either, run `make skill` and commit the owner's copy in
-  `~/src/devenv/skills/notion/SKILL.md` (that repo has other uncommitted work of the owner's; commit
+  `~/src/devenv/skills/threads/SKILL.md` (that repo has other uncommitted work of the owner's; commit
   only that file).
 - The command is installed with `uv tool install --editable .`, so edits take effect at once.
 
@@ -53,10 +53,10 @@ Never weaken a refusal to make something work; tell the owner what was refused a
 
 ## The owner's setup
 
-- delta tui runs `notion sync --pause {file}` in a tmux popup on ctrl+p, set in
+- delta tui runs `threads sync --pause {file}` in a tmux popup on ctrl+p, set in
   `~/src/devenv/dotfiles/delta/delta.gitconfig` and `delta-recommended.gitconfig`. In a git config
   value, unescaped `"` is removed and an unquoted `;` starts a comment, so keep shell syntax out of
-  bindings; add an option to `notion` instead, as `--pause` was.
+  bindings; add an option to `threads` instead, as `--pause` was.
 - Pull imports the page's comment threads into delta tui's workspace threads with
   `delta tui threads import`; delta tui never writes to Notion, and nothing posts a local reply
   back to Notion.

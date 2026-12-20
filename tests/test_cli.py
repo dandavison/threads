@@ -7,12 +7,12 @@ def test_a_refused_push_says_why_without_a_traceback(tmp_path: Path) -> None:
     """A refusal is an error message, not a crash."""
     script = (
         "import sys\n"
-        "from notion import cli\n"
-        "from notion.plan import Refused\n"
+        "from threads import cli\n"
+        "from threads.notion.plan import Refused\n"
         "def push(*a, **k): raise Refused('the frontmatter has changed')\n"
         "cli.sync.plan_push = push\n"
         "cli.Session.from_chrome = classmethod(lambda cls, profile=None: None)\n"
-        "sys.argv = ['notion', 'push', 'x.md']\n"
+        "sys.argv = ['threads', 'push', 'x.md']\n"
         "cli.main()\n"
     )
     result = subprocess.run(
@@ -29,15 +29,15 @@ def test_a_refused_push_says_why_without_a_traceback(tmp_path: Path) -> None:
 def run_push(
     tmp_path: Path, args: list[str], stdin: str
 ) -> subprocess.CompletedProcess:
-    """`notion push` with planning stubbed out to refuse."""
+    """`threads push` with planning stubbed out to refuse."""
     script = (
         "import sys\n"
-        "from notion import cli\n"
-        "from notion.plan import Refused\n"
+        "from threads import cli\n"
+        "from threads.notion.plan import Refused\n"
         "def push(*a, **k): raise Refused('the frontmatter has changed')\n"
         "cli.sync.plan_push = push\n"
         "cli.Session.from_chrome = classmethod(lambda cls, profile=None: None)\n"
-        f"sys.argv = ['notion', 'push', *{args!r}]\n"
+        f"sys.argv = ['threads', 'push', *{args!r}]\n"
         "cli.main()\n"
     )
     return subprocess.run(
@@ -63,10 +63,10 @@ def test_pull_imports_comment_threads_unless_told_not_to(tmp_path: Path) -> None
     def pulled_with(args: list[str]) -> str:
         script = (
             "import sys\n"
-            "from notion import cli\n"
+            "from threads import cli\n"
             "cli.sync.pull = lambda session, url, file, with_comments: print(with_comments)\n"
             "cli.Session.from_chrome = classmethod(lambda cls, profile=None: None)\n"
-            f"sys.argv = ['notion', 'pull', *{args!r}]\n"
+            f"sys.argv = ['threads', 'pull', *{args!r}]\n"
             "cli.main()\n"
         )
         result = subprocess.run(
@@ -83,11 +83,11 @@ def test_pull_imports_comment_threads_unless_told_not_to(tmp_path: Path) -> None
 
 
 def sync_with(tmp_path: Path, file_text: str) -> subprocess.CompletedProcess:
-    """`notion sync` on a file pulled as "pulled\\n", with pull and push stubbed."""
+    """`threads sync` on a file pulled as "pulled\\n", with pull and push stubbed."""
     (tmp_path / "x.md").write_text(file_text)
     script = (
         "import sys\n"
-        "from notion import cli\n"
+        "from threads import cli\n"
         "class Pulled:\n"
         "    def markdown(self): return 'pulled\\n'\n"
         "cli.sync.load_snapshot = lambda file: Pulled()\n"
@@ -95,7 +95,7 @@ def sync_with(tmp_path: Path, file_text: str) -> subprocess.CompletedProcess:
         "cli.sync.pull = lambda *a, **k: print('pull')\n"
         "cli.push_file = lambda *a, **k: print('push')\n"
         "cli.Session.from_chrome = classmethod(lambda cls, profile=None: None)\n"
-        "sys.argv = ['notion', 'sync', 'x.md']\n"
+        "sys.argv = ['threads', 'sync', 'x.md']\n"
         "cli.main()\n"
     )
     return subprocess.run(
