@@ -1,5 +1,7 @@
-"""`threads`: work on Notion pages as Markdown files."""
+"""`threads`: work on Notion pages as Markdown files, with comment threads on them
+in delta tui and in Chrome."""
 
+import json
 import os
 import subprocess
 import sys
@@ -9,6 +11,7 @@ from typing import Annotated
 
 import typer
 
+from threads import browser
 from threads.notion import comments, sync
 from threads.notion.api import NotionError, Session, load_tree, page_id_of, page_url
 from threads.notion.confirm import confirm
@@ -230,6 +233,60 @@ def review(
     root, _ = sync.worktree(file.resolve())
     os.chdir(root)
     os.execvp("delta", ["delta", "tui", str(file.resolve())])
+
+
+NATIVE_HOST = "threads"
+# The id Chrome gives the extension, from the public key in extension/manifest.json.
+EXTENSION_ID = "bpcaiabcecflebnbbdadomljopcbemnd"
+
+
+@app.command()
+def install_browser() -> None:
+    """Let the threads Chrome extension run this command, by registering it with
+    Chrome as a native messaging host. Load the extension itself from extension/
+    in this repo, with "Load unpacked" at chrome://extensions."""
+    hosts = (
+        Path.home() / "Library/Application Support/Google/Chrome/NativeMessagingHosts"
+    )
+    if sys.platform != "darwin":
+        raise NotionError("install-browser supports only macOS")
+    # Chrome starts the host with a minimal PATH, and it needs delta and rg.
+    wrapper = Path.home() / ".local/share/threads/native-host"
+    wrapper.parent.mkdir(parents=True, exist_ok=True)
+    wrapper.write_text(
+        "#!/bin/sh\n"
+        f"export PATH='{os.environ['PATH']}'\n"
+        f"exec '{sys.executable}' -m threads.cli native-host \"$@\"\n"
+    )
+    wrapper.chmod(0o755)
+    hosts.mkdir(parents=True, exist_ok=True)
+    manifest = hosts / f"{NATIVE_HOST}.json"
+    manifest.write_text(
+        json.dumps(
+            {
+                "name": NATIVE_HOST,
+                "description": "threads: comment threads on pulled Notion pages",
+                "path": str(wrapper),
+                "type": "stdio",
+                "allowed_origins": [f"chrome-extension://{EXTENSION_ID}/"],
+            },
+            indent=2,
+        )
+        + "\n"
+    )
+    print(f"wrote {wrapper}\nwrote {manifest}", file=sys.stderr)
+
+
+@app.command(hidden=True)
+def native_host(
+    chrome_args: Annotated[
+        list[str] | None, typer.Argument(help="the arguments Chrome passes")
+    ] = None,
+) -> None:
+    """Run as the extension's native messaging host, which Chrome starts."""
+    browser.serve(
+        browser.Host(browser.SEARCH_ROOT), sys.stdin.buffer, sys.stdout.buffer
+    )
 
 
 def print_agent_instructions(value: bool) -> None:

@@ -15,13 +15,22 @@ import sys
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 from threads.notion import apply as applying
 from threads.notion import comments, richtext
 from threads.notion.api import Session, Tree, die, load_tree, log, page_id_of, page_url
 from threads.notion.parse import mark_read_only
 from threads.notion.plan import Delete, Insert, Plan, Refused, Update, plan
-from threads.notion.render import TITLE, Content, Document, display, render, title_of
+from threads.notion.render import (
+    TITLE,
+    Content,
+    Document,
+    View,
+    display,
+    render,
+    title_of,
+)
 
 
 def worktree(file: Path) -> tuple[Path, Path]:
@@ -349,21 +358,50 @@ def show_plan(pulled: Document, the_plan: Plan, file: Path) -> None:
 def url_of_line(pulled: Document, text: str, line: int) -> str:
     """The URL of the block that line `line` (from 1) of `text`, the file as
     edited since `pulled`, came from; the page's URL for a line of no block."""
-    lines = text.removesuffix("\n").split("\n")
-    if not 1 <= line <= len(lines):
-        die(f"Couldn't open line {line}: the file has {len(lines)} lines.")
-    j = line - 1
-    matcher = difflib.SequenceMatcher(None, pulled.lines, lines, autojunk=False)
-    tag, i1, _, j1, _ = next(op for op in matcher.get_opcodes() if op[3] <= j < op[4])
-    if tag != "equal":
+    i = pulled_line(pulled, text, line)
+    if i is None:
         die(
             f"Couldn't open line {line}: it was edited since the last pull. "
             "Open a line near it, or push first."
         )
-    i = i1 + j - j1
-    holding = [v for v in pulled.views.values() if v.start <= i < v.end]
+    view = view_of_line(pulled, i)
     url = page_url(pulled.page_id)
-    if not holding:
+    if view is None or view.id == TITLE:
         return url
-    view = min(holding, key=lambda v: v.end - v.start)
-    return url if view.id == TITLE else f"{url}#{view.id.replace('-', '')}"
+    return f"{url}#{view.id.replace('-', '')}"
+
+
+def pulled_line(pulled: Document, text: str, line: int) -> int | None:
+    """The index in `pulled.lines` of line `line` (from 1) of `text`, the file as
+    edited since `pulled`; None if the line was edited since."""
+    lines = text.removesuffix("\n").split("\n")
+    if not 1 <= line <= len(lines):
+        die(f"No line {line}: the file has {len(lines)} lines.")
+    j = line - 1
+    tag, i1, _, j1, _ = next(
+        op for op in alignment(pulled, lines) if op[3] <= j < op[4]
+    )
+    return i1 + j - j1 if tag == "equal" else None
+
+
+def file_line(pulled: Document, text: str, i: int) -> int | None:
+    """The line (from 1) of `text`, the file as edited since `pulled`, that
+    `pulled.lines[i]` is on now; None if it was edited since."""
+    lines = text.removesuffix("\n").split("\n")
+    tag, i1, _, j1, _ = next(
+        op for op in alignment(pulled, lines) if op[1] <= i < op[2]
+    )
+    return j1 + i - i1 + 1 if tag == "equal" else None
+
+
+def alignment(
+    pulled: Document, lines: list[str]
+) -> list[tuple[Literal["replace", "delete", "insert", "equal"], int, int, int, int]]:
+    matcher = difflib.SequenceMatcher(None, pulled.lines, lines, autojunk=False)
+    return matcher.get_opcodes()
+
+
+def view_of_line(pulled: Document, i: int) -> View | None:
+    """The innermost block that wrote `pulled.lines[i]`, if any did."""
+    holding = [v for v in pulled.views.values() if v.start <= i < v.end]
+    return min(holding, key=lambda v: v.end - v.start) if holding else None
