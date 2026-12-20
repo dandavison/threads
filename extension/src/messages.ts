@@ -1,10 +1,19 @@
 // Messages between the extension's content script, side panel and service worker, and to the
 // native messaging host (`threads native-host`, in src/threads/browser.py).
 
-/** A thread the person has started on a block but not yet written the first comment of. */
-export type Compose = { url: string; blockId: string; text: string };
+/**
+ * Where a part of the page is, as the native host and the page's site (src/notion.ts,
+ * src/github.ts) both understand it.
+ */
+export type Anchor = Record<string, unknown>;
 
-/** Where each thread's block is in the page's viewport, in the page's CSS pixels. */
+/** A thread the person has started on a part of the page but not yet written the first comment of. */
+export type Compose = { url: string; anchor: Anchor; text: string };
+
+/**
+ * Where each thread's part of the page is in the page's viewport, in the page's CSS pixels; null
+ * if it isn't shown.
+ */
 export type Positions = {
   url: string;
   positions: Record<string, number | null>;
@@ -19,10 +28,10 @@ export type FromContent =
   | { type: "hello"; url: string }
   | { type: "focus"; id: string };
 
-/** Sent by the side panel to the content script: the block each thread is on. */
+/** Sent by the side panel to the content script: the part of the page each thread is on. */
 export type ToContent = {
   type: "anchors";
-  anchors: { id: string; blockId: string }[];
+  anchors: { id: string; anchor: Anchor }[];
   active: string | null;
 };
 
@@ -38,7 +47,7 @@ export const DRAFT = "draft";
 /** Requests to the native host. Each is answered with the page's threads, or an error. */
 export type HostRequest =
   | { type: "threads"; url: string }
-  | { type: "comment"; url: string; blockId: string; body: string }
+  | { type: "comment"; url: string; anchor: Anchor; body: string }
   | { type: "reply"; url: string; threadId: string; body: string };
 
 export type HostComment = {
@@ -57,8 +66,8 @@ export type HostThread = {
   /** The line of the pulled file the thread is on, or null if delta can't find it. */
   line: number | null;
   lineText: string | null;
-  /** The block that wrote the line, or null if the line was edited since the pull. */
-  blockId: string | null;
+  /** The part of the page the line came from, or null if the line was edited since the pull. */
+  anchor: Anchor | null;
   comments: HostComment[];
 };
 

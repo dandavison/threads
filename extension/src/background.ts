@@ -1,4 +1,4 @@
-// Opens the side panel when the person alt-clicks a block of a page, and holds the new thread until the
+// Opens the side panel when the person alt-clicks a part of a page, and holds the new thread until the
 // panel takes it.
 
 import type { Compose, ComposeReady, FromContent, TakeCompose } from "./messages";

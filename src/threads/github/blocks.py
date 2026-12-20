@@ -18,8 +18,8 @@ from markdown_it import MarkdownIt
 from markdown_it.token import Token
 
 MARKDOWN = MarkdownIt("commonmark").enable(["table", "strikethrough"])
-# GitHub shows a link to an issue or commit by a short name, so a URL's text is
-# not compared.
+# GitHub shows a link to an issue or commit by a short name, and other URLs in
+# full, so URLs are not compared.
 URL = re.compile(r"https?://\S+")
 # A task list item's checkbox, which GitHub renders as a checkbox.
 TASK = re.compile(r"^\[[ xX]\] ")
@@ -68,16 +68,16 @@ def inline_text(token: Token) -> str:
 
 
 def clean(text: str) -> str:
-    return " ".join(URL.sub("", text).split())
+    return " ".join(text.split())
 
 
 def similar(a: str, b: str) -> bool:
-    """Whether two texts have at least 80% of their words in common. The
-    extension's `similar` is the same."""
+    """Whether two texts, without their URLs, have at least 80% of their words in
+    common. The extension's `similar` is the same."""
     wa, wb = Counter(words(a)), Counter(words(b))
     longest = max(wa.total(), wb.total())
     return (wa & wb).total() >= 0.8 * longest
 
 
 def words(text: str) -> list[str]:
-    return re.findall(r"\w+", text.lower())
+    return re.findall(r"\w+", URL.sub("", text).lower())

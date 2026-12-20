@@ -1,75 +1,86 @@
-// On a Notion page: alt-click a block to start a thread on it. Highlights the text of each block
-// that has a thread, and tells the side panel where each is as the page scrolls.
+// Alt-click a part of a Notion page or GitHub issue to start a thread on it. Highlights the text
+// of each part that has a thread, and tells the side panel where each is as the page scrolls.
 
-import { DRAFT, type FromContent, type ToContent } from "./messages";
+import { github } from "./github";
+import { type Anchor, DRAFT, type FromContent, type ToContent } from "./messages";
+import { notion } from "./notion";
+import { type Site, text } from "./site";
+
+/** The site of the page now: GitHub moves between pages without reloading. */
+function site(): Site | null {
+  if (location.hostname === "www.notion.so") return notion;
+  if (
+    location.hostname === "github.com" &&
+    /^\/[^/]+\/[^/]+\/issues\/\d+\/?$/.test(location.pathname)
+  ) {
+    return github;
+  }
+  return null;
+}
 
 let anchors: ToContent["anchors"] = [];
 let active: string | null = null;
-/** Each thread's block's own text, as ranges, or null if the block isn't on the page. */
-const ranges = new Map<string, Range[] | null>();
+/** Each thread's part of the page, or null if it isn't on the page. */
+const parts = new Map<string, Element | null>();
 let href = location.href;
 
 function send(message: FromContent): void {
   chrome.runtime.sendMessage(message);
 }
 
-function blockElement(blockId: string): Element | null {
-  return document.querySelector(`[data-block-id="${CSS.escape(blockId)}"]`);
-}
-
-/** The text nodes of a block, without those of the blocks inside it. */
-function ownTextNodes(block: Element): Text[] {
-  const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
-  const nodes: Text[] = [];
-  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-    if (n.parentElement?.closest("[data-block-id]") === block && (n as Text).data.trim()) {
-      nodes.push(n as Text);
-    }
-  }
-  return nodes;
-}
-
-function ownText(block: Element): string {
-  return ownTextNodes(block)
-    .map((n) => n.data)
-    .join("")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
 function resolveAll(): void {
-  ranges.clear();
-  for (const { id, blockId } of anchors) {
-    const block = blockElement(blockId);
-    ranges.set(
-      id,
-      block
-        ? ownTextNodes(block).map((n) => {
-            const range = document.createRange();
-            range.selectNodeContents(n);
-            return range;
-          })
-        : null,
-    );
-  }
+  const s = site();
+  parts.clear();
+  for (const { id, anchor } of anchors) parts.set(id, s?.find(anchor) ?? null);
   highlight();
   report();
 }
 
+function ranges(element: Element): Range[] {
+  return (site()?.ownText(element) ?? []).map((n) => {
+    const range = document.createRange();
+    range.selectNodeContents(n);
+    return range;
+  });
+}
+
 function highlight(): void {
-  const others = [...ranges].filter(([id]) => id !== active).flatMap(([, r]) => r ?? []);
-  const activeRanges = active ? (ranges.get(active) ?? []) : [];
+  const others = [...parts].flatMap(([id, e]) => (id !== active && e ? ranges(e) : []));
+  const activePart = active ? parts.get(active) : null;
   CSS.highlights.set("threads", new Highlight(...others));
-  CSS.highlights.set("threads-active", new Highlight(...activeRanges));
+  CSS.highlights.set("threads-active", new Highlight(...(activePart ? ranges(activePart) : [])));
+}
+
+/**
+ * The top of a part of the page in the viewport, or null if it isn't shown: hidden, or clipped out
+ * of view by an element around it that hides what overflows it, as a folded comment is.
+ */
+function topOf(element: Element): number | null {
+  const shown = site()?.shown(element);
+  if (!shown) return null;
+  const rect = (
+    shown === element ? (ranges(element)[0] ?? element) : shown
+  ).getBoundingClientRect();
+  let { top, bottom, left, right } = rect;
+  for (let e = shown.parentElement; e && e !== document.documentElement; e = e.parentElement) {
+    const style = getComputedStyle(e);
+    if (style.overflowX === "visible" && style.overflowY === "visible") continue;
+    const clip = e.getBoundingClientRect();
+    top = Math.max(top, clip.top);
+    bottom = Math.min(bottom, clip.bottom);
+    left = Math.max(left, clip.left);
+    right = Math.min(right, clip.right);
+    if (bottom <= top || right <= left) return null;
+  }
+  return rect.width || rect.height ? top : null;
 }
 
 function report(): void {
   if (anchors.length === 0) return;
   const positions: Record<string, number | null> = {};
-  for (const { id, blockId } of anchors) {
-    const first = ranges.get(id)?.[0];
-    const rect = (first ?? blockElement(blockId))?.getBoundingClientRect();
-    positions[id] = rect && (rect.width || rect.height) ? rect.top : null;
+  for (const { id } of anchors) {
+    const part = parts.get(id);
+    positions[id] = part ? topOf(part) : null;
   }
   send({
     type: "positions",
@@ -100,29 +111,36 @@ chrome.runtime.onMessage.addListener((message: ToContent) => {
 document.addEventListener("scroll", scheduleReport, { capture: true, passive: true });
 window.addEventListener("resize", scheduleReport);
 
-// Notion renders blocks after the page loads, and again as they change.
+// The page renders its parts after it loads, and again as they change, and folding a comment
+// changes what is shown.
 let mutationTimer = 0;
 new MutationObserver(() => {
   if (anchors.length === 0) return;
   clearTimeout(mutationTimer);
   mutationTimer = window.setTimeout(resolveAll, 300);
-}).observe(document.body, { childList: true, subtree: true, characterData: true });
+}).observe(document.body, {
+  childList: true,
+  subtree: true,
+  characterData: true,
+  attributes: true,
+  attributeFilter: ["style", "class", "hidden", "open"],
+});
 
-// Notion moves between pages without reloading.
+// Notion and GitHub move between pages without reloading.
 setInterval(() => {
   if (location.href === href) return;
   href = location.href;
   anchors = [];
-  ranges.clear();
+  parts.clear();
   highlight();
   send({ type: "hello", url: href });
 }, 1000);
 
-// While Alt is held, outline the block under the pointer.
+// While Alt is held, outline the part of the page under the pointer.
 
 let outline: HTMLElement | null = null;
 
-function showOutline(block: Element): void {
+function showOutline(element: Element): void {
   if (!outline) {
     const host = document.createElement("threads-outline");
     const shadow = host.attachShadow({ mode: "closed" });
@@ -133,7 +151,7 @@ function showOutline(block: Element): void {
     shadow.append(outline);
     document.documentElement.append(host);
   }
-  const r = block.getBoundingClientRect();
+  const r = element.getBoundingClientRect();
   Object.assign(outline.style, {
     display: "block",
     top: `${r.top}px`,
@@ -147,26 +165,26 @@ function hideOutline(): void {
   if (outline) outline.style.display = "none";
 }
 
-function blockAt(target: EventTarget | null): Element | null {
-  return target instanceof Element ? target.closest("[data-block-id]") : null;
+function partAt(target: EventTarget | null): { anchor: Anchor; element: Element } | null {
+  return target instanceof Element ? (site()?.partAt(target) ?? null) : null;
 }
 
 document.addEventListener(
   "mousemove",
   (e) => {
-    const block = e.altKey ? blockAt(e.target) : null;
-    if (block) showOutline(block);
+    const part = e.altKey ? partAt(e.target) : null;
+    if (part) showOutline(part.element);
     else hideOutline();
   },
   true,
 );
 document.addEventListener("keyup", (e) => e.key === "Alt" && hideOutline(), true);
 
-// Keep Notion from moving the caret or selection on an alt-click on a block.
+// Keep the page from moving the caret or selection, or following a link, on an alt-click.
 document.addEventListener(
   "mousedown",
   (e) => {
-    if (e.altKey && blockAt(e.target)) e.preventDefault();
+    if (e.altKey && partAt(e.target)) e.preventDefault();
   },
   true,
 );
@@ -174,20 +192,19 @@ document.addEventListener(
 document.addEventListener(
   "click",
   (e) => {
-    const block = blockAt(e.target);
-    if (e.altKey && block) {
+    const part = partAt(e.target);
+    if (!part) return;
+    if (e.altKey) {
       e.preventDefault();
       e.stopImmediatePropagation();
       hideOutline();
-      const blockId = block.getAttribute("data-block-id") as string;
-      send({ type: "compose", url: location.href, blockId, text: ownText(block) });
+      const s = site();
+      const shown = s ? text(s, part.element) : "";
+      send({ type: "compose", url: location.href, anchor: part.anchor, text: shown });
       return;
     }
-    if (!block) return;
-    const thread = anchors.find(
-      (a) => a.id !== DRAFT && a.blockId === block.getAttribute("data-block-id"),
-    );
-    if (thread) send({ type: "focus", id: thread.id });
+    const thread = [...parts].find(([id, element]) => id !== DRAFT && element === part.element);
+    if (thread) send({ type: "focus", id: thread[0] });
   },
   true,
 );

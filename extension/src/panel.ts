@@ -1,4 +1,4 @@
-// The side panel: a column of comment threads, each beside the block it is on.
+// The side panel: a column of comment threads, each beside the part of the page it is on.
 
 import {
   type Compose,
@@ -80,8 +80,13 @@ async function attempt(action: () => Promise<void>): Promise<void> {
   }
 }
 
-function isNotionPage(u: string): boolean {
-  return new URL(u).hostname === "www.notion.so";
+/** Whether threads works on the page at `u`: a Notion page or a GitHub issue. */
+function isSupported(u: string): boolean {
+  const { hostname, pathname } = new URL(u);
+  return (
+    hostname === "www.notion.so" ||
+    (hostname === "github.com" && /^\/[^/]+\/[^/]+\/issues\/\d+\/?$/.test(pathname))
+  );
 }
 
 /** Whether two URLs are of the same page, which Notion's query and fragment don't change. */
@@ -112,7 +117,7 @@ function setUrl(next: string | null): void {
 
 async function refresh(): Promise<void> {
   polling = false;
-  if (url === null || !isNotionPage(url)) return;
+  if (url === null || !isSupported(url)) return;
   const requested = url;
   const next = await host({ type: "threads", url });
   if (url !== requested) return;
@@ -133,8 +138,8 @@ async function takeCompose(): Promise<void> {
 
 function sendAnchors(): void {
   if (tabId === null) return;
-  const anchors = threads.flatMap((t) => (t.blockId ? [{ id: t.id, blockId: t.blockId }] : []));
-  if (draft) anchors.push({ id: DRAFT, blockId: draft.blockId });
+  const anchors = threads.flatMap((t) => (t.anchor ? [{ id: t.id, anchor: t.anchor }] : []));
+  if (draft) anchors.push({ id: DRAFT, anchor: draft.anchor });
   const key = JSON.stringify([anchors, active]);
   if (key === anchorsKey) return;
   anchorsKey = key;
@@ -155,7 +160,7 @@ async function submit(id: string, body: string): Promise<void> {
   if (id === DRAFT) {
     if (!draft) return;
     const before = new Set(threads.map((t) => t.id));
-    threads = await host({ type: "comment", url, blockId: draft.blockId, body });
+    threads = await host({ type: "comment", url, anchor: draft.anchor, body });
     draft = null;
     setActive(threads.find((t) => !before.has(t.id))?.id ?? null);
   } else {
@@ -193,7 +198,9 @@ function render(): void {
     card.input.hidden = item.id !== active;
   }
   empty.textContent =
-    url && isNotionPage(url) ? "Alt-click a block to comment" : "threads works on Notion pages";
+    url && isSupported(url)
+      ? "Alt-click the page to comment"
+      : "threads works on Notion pages and GitHub issues";
   empty.hidden = items.length > 0;
   layout();
 }
@@ -244,9 +251,9 @@ function cardContent(thread: HostThread | null, quote: string): HTMLElement[] {
 }
 
 /**
- * Put each card beside its block. The active card is exactly beside its block; other cards move
- * up or down so that none overlap. Cards whose block is not on the page go in a list at the
- * bottom.
+ * Put each card beside its part of the page. The active card is exactly beside its part; other
+ * cards move up or down so that none overlap. Cards whose part isn't shown, because it is not on
+ * the page or the page hides it, go in a list at the bottom.
  */
 function layout(): void {
   const placed: { card: Card; top: number; id: string }[] = [];
@@ -266,7 +273,7 @@ function layout(): void {
   for (const { card } of placed) if (card.el.parentElement !== column) column.append(card.el);
   for (const card of lost) if (card.el.parentElement !== orphanList) orphanList.append(card.el);
   orphans.hidden = lost.length === 0;
-  orphanSummary.textContent = `${lost.length} not on this page`;
+  orphanSummary.textContent = `${lost.length} not shown on this page`;
 
   placed.sort((a, b) => a.top - b.top);
   const heights = placed.map((p) => p.card.el.offsetHeight);
