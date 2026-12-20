@@ -6,7 +6,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from threads.notion.api import Session, Tree, die
+from threads.errors import die
+from threads.notion.api import Session, Tree
 from threads.notion.render import Document, display, title_of, user_name
 
 

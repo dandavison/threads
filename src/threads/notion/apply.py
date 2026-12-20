@@ -8,7 +8,8 @@ import urllib.request
 import uuid
 from typing import Any
 
-from threads.notion.api import UUID_RE, Op, Session, die
+from threads.errors import die
+from threads.notion.api import UUID_RE, Op, Session
 from threads.notion.plan import Delete, Plan, Update
 from threads.notion.render import TITLE, Content, View
 

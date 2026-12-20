@@ -15,14 +15,15 @@ comment threads, or an edit that drops text a comment thread is anchored to.
 import difflib
 from dataclasses import dataclass, field
 
+from threads.errors import ThreadsError
 from threads.notion import richtext
-from threads.notion.api import NotionError, Tree
+from threads.notion.api import Tree
 from threads.notion.parse import ParseError, leaf_blocks, own_content
 from threads.notion.render import TITLE, Content, Document, View, names, title_of
 from threads.notion.richtext import LostSpan, Unrepresentable
 
 
-class Refused(NotionError):
+class Refused(ThreadsError):
     """Push won't make the change, for the reason given."""
 
 

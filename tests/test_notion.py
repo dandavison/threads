@@ -22,8 +22,9 @@ from tests.pages import (
     png,
     set_op,
 )
+from threads.errors import ThreadsError
 from threads.notion import sync
-from threads.notion.api import NotionError, Record, Session, Tree, load_tree, page_url
+from threads.notion.api import Record, Session, Tree, load_tree, page_url
 from threads.notion.plan import Refused
 from threads.notion.render import title_of, user_name
 
@@ -337,7 +338,7 @@ def test_pull_refuses_to_overwrite_edits(make_page) -> None:
     page = make_page(PAGE)
     page.pull()
     page.edit("Gamma.", "Gamma, edited.")
-    with pytest.raises(NotionError, match="has edits since it was last pulled"):
+    with pytest.raises(ThreadsError, match="has edits since it was last pulled"):
         page.pull()
 
 

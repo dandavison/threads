@@ -10,10 +10,13 @@ import pytest
 
 from tests.pages import build
 from tests.test_plan import PAGE
-from threads.browser import Host, block_of_line, find_pulled_file, line_of_block, serve
+from threads import files
+from threads.browser import Host, find_pulled_file, serve
+from threads.errors import ThreadsError
 from threads.native_messaging import read_message, write_message
 from threads.notion import sync
-from threads.notion.api import NotionError, page_url
+from threads.notion.api import page_url
+from threads.notion.backend import block_of_line, line_of_block
 from threads.notion.parse import mark_read_only
 from threads.notion.render import Document, render
 
@@ -56,13 +59,13 @@ def test_the_page_is_on_its_title_line() -> None:
 def test_a_block_edited_since_the_pull_is_refused() -> None:
     doc, ids = pulled()
     text = doc.markdown().replace("Gamma.", "Gamma, edited.")
-    with pytest.raises(NotionError, match="edited since"):
+    with pytest.raises(ThreadsError, match="edited since"):
         line_of_block(doc, text, ids["Gamma."])
 
 
 def test_a_block_not_in_the_pull_is_refused() -> None:
     doc, _ = pulled()
-    with pytest.raises(NotionError, match="pull"):
+    with pytest.raises(ThreadsError, match="pull"):
         line_of_block(doc, doc.markdown(), "00000000-0000-0000-0000-000000000000")
 
 
@@ -97,7 +100,7 @@ def commit_all(repo: Path) -> None:
 
 def write_pulled(file: Path, doc: Document) -> None:
     sync.write(file, doc)
-    commit_all(sync.worktree(file)[0])
+    commit_all(files.worktree(file)[0])
 
 
 def test_the_pulled_file_is_found_by_the_page_id_in_its_url(tmp_path: Path) -> None:
@@ -110,13 +113,13 @@ def test_the_pulled_file_is_found_by_the_page_id_in_its_url(tmp_path: Path) -> N
 
     plain = doc.page_id.replace("-", "")
     url = f"https://www.notion.so/workspace/Some-Title-{plain}?pvs=4#abc"
-    assert find_pulled_file(url, tmp_path) == file
+    assert find_pulled_file(url, tmp_path)[1] == file
 
 
 def test_no_pulled_file_is_refused(tmp_path: Path) -> None:
     doc, _ = pulled()
     git_repo(tmp_path / "repo")
-    with pytest.raises(NotionError, match="threads pull"):
+    with pytest.raises(ThreadsError, match="threads pull"):
         find_pulled_file(doc.url, tmp_path)
 
 
@@ -124,12 +127,12 @@ def test_two_pulled_files_are_refused(tmp_path: Path) -> None:
     doc, _ = pulled()
     for name in ("a", "b"):
         write_pulled(git_repo(tmp_path / name) / "page.md", doc)
-    with pytest.raises(NotionError, match="2 files"):
+    with pytest.raises(ThreadsError, match="2 files"):
         find_pulled_file(doc.url, tmp_path)
 
 
 def test_a_page_that_is_not_a_notion_page_is_refused(tmp_path: Path) -> None:
-    with pytest.raises(NotionError, match="Notion"):
+    with pytest.raises(ThreadsError, match="Notion"):
         find_pulled_file("https://github.com/a/b/issues/1", tmp_path)
 
 
@@ -159,11 +162,16 @@ def test_a_comment_on_a_block_starts_a_thread_on_its_line_and_messages_an_agent(
 ) -> None:
     host, doc, ids, file = page
     response = host.handle(
-        {"type": "comment", "url": doc.url, "blockId": ids["Gamma."], "body": "louder"}
+        {
+            "type": "comment",
+            "url": doc.url,
+            "anchor": {"blockId": ids["Gamma."]},
+            "body": "louder",
+        }
     )
 
     [thread] = response["threads"]
-    assert thread["blockId"] == ids["Gamma."]
+    assert thread["anchor"] == {"blockId": ids["Gamma."]}
     assert thread["lineText"] == "Gamma."
     assert [(c["agent"], c["body"]) for c in thread["comments"]] == [(None, "louder")]
     shown = json.loads(delta(file.parent, "show", "--workspace", "--json"))
@@ -185,7 +193,12 @@ def test_a_reply_and_an_agents_progress_show_in_the_thread(
 ) -> None:
     host, doc, ids, file = page
     [thread] = host.handle(
-        {"type": "comment", "url": doc.url, "blockId": ids["Gamma."], "body": "louder"}
+        {
+            "type": "comment",
+            "url": doc.url,
+            "anchor": {"blockId": ids["Gamma."]},
+            "body": "louder",
+        }
     )["threads"]
     delta(
         file.parent,
@@ -208,16 +221,21 @@ def test_a_thread_follows_its_block_and_is_on_none_once_the_line_is_edited(
 ) -> None:
     host, doc, ids, file = page
     host.handle(
-        {"type": "comment", "url": doc.url, "blockId": ids["Gamma."], "body": "louder"}
+        {
+            "type": "comment",
+            "url": doc.url,
+            "anchor": {"blockId": ids["Gamma."]},
+            "body": "louder",
+        }
     )
 
     file.write_text(file.read_text().replace("Gamma.", "New.\n\nGamma."))
     [thread] = host.handle({"type": "threads", "url": doc.url})["threads"]
-    assert thread["blockId"] == ids["Gamma."]
+    assert thread["anchor"] == {"blockId": ids["Gamma."]}
 
     file.write_text(file.read_text().replace("Gamma.", "Gamma, edited."))
     [thread] = host.handle({"type": "threads", "url": doc.url})["threads"]
-    assert thread["blockId"] is None
+    assert thread["anchor"] is None
 
 
 def test_the_host_answers_each_message_and_returns_errors(tmp_path: Path) -> None:

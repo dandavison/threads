@@ -2,7 +2,8 @@ import pytest
 
 from tests.pages import build
 from tests.test_plan import PAGE, doc_of
-from threads.notion.api import NotionError, page_url
+from threads.errors import ThreadsError
+from threads.notion.api import page_url
 from threads.notion.sync import url_of_line
 
 
@@ -48,5 +49,5 @@ def test_an_edited_line_is_refused() -> None:
     built = build("Title", PAGE)
     doc, _ = doc_of(built)
     text = doc.markdown().replace("Gamma.", "Gamma, edited.")
-    with pytest.raises(NotionError, match="edited since"):
+    with pytest.raises(ThreadsError, match="edited since"):
         url_of_line(doc, text, line_of(text, "Gamma, edited."))

@@ -3,16 +3,17 @@ cookie of a Chrome profile logged into Notion."""
 
 import json
 import re
-import sys
 import time
 import urllib.error
 import urllib.request
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, NoReturn
+from typing import Any
 
 from pycookiecheat import chrome_cookies
+
+from threads.errors import die, log
 
 API = "https://www.notion.so/api/v3"
 UUID_RE = re.compile(
@@ -21,18 +22,6 @@ UUID_RE = re.compile(
 
 Record = dict[str, Any]
 Op = dict[str, Any]
-
-
-class NotionError(Exception):
-    pass
-
-
-def die(msg: str) -> NoReturn:
-    raise NotionError(msg)
-
-
-def log(msg: str) -> None:
-    print(msg, file=sys.stderr)
 
 
 @dataclass

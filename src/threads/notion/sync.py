@@ -15,11 +15,12 @@ import sys
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
 
+from threads import files, lines
+from threads.errors import die, log
 from threads.notion import apply as applying
 from threads.notion import comments, richtext
-from threads.notion.api import Session, Tree, die, load_tree, log, page_id_of, page_url
+from threads.notion.api import Session, Tree, load_tree, page_id_of, page_url
 from threads.notion.parse import mark_read_only
 from threads.notion.plan import Delete, Insert, Plan, Refused, Update, plan
 from threads.notion.render import (
@@ -33,69 +34,13 @@ from threads.notion.render import (
 )
 
 
-def worktree(file: Path) -> tuple[Path, Path]:
-    """The root and git directory of the worktree the file is in."""
-    out = subprocess.run(
-        [
-            "git",
-            "-C",
-            str(file.parent),
-            "rev-parse",
-            "--show-toplevel",
-            "--absolute-git-dir",
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if out.returncode != 0:
-        die(f"{file} is not in a git repository; `threads` works only in one")
-    root, git_dir = out.stdout.split("\n")[:2]
-    return Path(root), Path(git_dir)
-
-
 def snapshot_path(file: Path) -> Path:
-    root, git_dir = worktree(file)
+    root, git_dir = files.worktree(file)
     return git_dir / "notion" / f"{file.resolve().relative_to(root.resolve())}.json"
 
 
 def url_in_frontmatter(file: Path) -> str | None:
-    if not file.is_file():
-        return None
-    m = re.match(r"---\n(.*?)\n---\n", file.read_text(), re.DOTALL)
-    if not m:
-        return None
-    url = re.search(r"^notion-url:\s*(\S+)\s*$", m.group(1), re.MULTILINE)
-    return url.group(1) if url else None
-
-
-def check_overwritable(file: Path) -> None:
-    """Refuse to overwrite edits that neither the snapshot nor git can restore."""
-    if not file.exists():
-        return
-    snapshot = snapshot_path(file)
-    if (
-        snapshot.exists()
-        and file.read_text() == json.loads(snapshot.read_text())["markdown"]
-    ):
-        return
-    git = ["git", "-C", str(file.parent)]
-    tracked = subprocess.run(
-        [*git, "ls-files", "--error-unmatch", file.name],
-        capture_output=True,
-        check=False,
-    )
-    unmodified = subprocess.run(
-        [*git, "diff", "--quiet", "HEAD", "--", file.name],
-        capture_output=True,
-        check=False,
-    )
-    if tracked.returncode == 0 and unmodified.returncode == 0:
-        return
-    die(
-        f"{file} has edits since it was last pulled that git has not committed; "
-        "commit them, or delete the file to discard them"
-    )
+    return files.frontmatter(file).get("notion-url")
 
 
 def document(
@@ -111,7 +56,11 @@ def document(
 
 def pull(session: Session, url: str, file: Path, with_comments: bool) -> Document:
     file.parent.mkdir(parents=True, exist_ok=True)
-    check_overwritable(file)
+    snapshot = snapshot_path(file)
+    files.check_overwritable(
+        file,
+        json.loads(snapshot.read_text())["markdown"] if snapshot.exists() else None,
+    )
     tree = load_tree(session, page_id_of(url))
     file.parent.mkdir(parents=True, exist_ok=True)
     doc = document(session, tree, url, file.with_suffix(""))
@@ -349,7 +298,7 @@ def text_of(content: Content) -> str:
 
 
 def show_plan(pulled: Document, the_plan: Plan, file: Path) -> None:
-    root, _ = worktree(file)
+    root, _ = files.worktree(file)
     show_diff(file_diff(pulled, file.read_text(), str(file.relative_to(root))))
     for line in describe(pulled, the_plan):
         log(line)
@@ -358,7 +307,7 @@ def show_plan(pulled: Document, the_plan: Plan, file: Path) -> None:
 def url_of_line(pulled: Document, text: str, line: int) -> str:
     """The URL of the block that line `line` (from 1) of `text`, the file as
     edited since `pulled`, came from; the page's URL for a line of no block."""
-    i = pulled_line(pulled, text, line)
+    i = lines.pulled_line(pulled.lines, text, line)
     if i is None:
         die(
             f"Couldn't open line {line}: it was edited since the last pull. "
@@ -369,36 +318,6 @@ def url_of_line(pulled: Document, text: str, line: int) -> str:
     if view is None or view.id == TITLE:
         return url
     return f"{url}#{view.id.replace('-', '')}"
-
-
-def pulled_line(pulled: Document, text: str, line: int) -> int | None:
-    """The index in `pulled.lines` of line `line` (from 1) of `text`, the file as
-    edited since `pulled`; None if the line was edited since."""
-    lines = text.removesuffix("\n").split("\n")
-    if not 1 <= line <= len(lines):
-        die(f"No line {line}: the file has {len(lines)} lines.")
-    j = line - 1
-    tag, i1, _, j1, _ = next(
-        op for op in alignment(pulled, lines) if op[3] <= j < op[4]
-    )
-    return i1 + j - j1 if tag == "equal" else None
-
-
-def file_line(pulled: Document, text: str, i: int) -> int | None:
-    """The line (from 1) of `text`, the file as edited since `pulled`, that
-    `pulled.lines[i]` is on now; None if it was edited since."""
-    lines = text.removesuffix("\n").split("\n")
-    tag, i1, _, j1, _ = next(
-        op for op in alignment(pulled, lines) if op[1] <= i < op[2]
-    )
-    return j1 + i - i1 + 1 if tag == "equal" else None
-
-
-def alignment(
-    pulled: Document, lines: list[str]
-) -> list[tuple[Literal["replace", "delete", "insert", "equal"], int, int, int, int]]:
-    matcher = difflib.SequenceMatcher(None, pulled.lines, lines, autojunk=False)
-    return matcher.get_opcodes()
 
 
 def view_of_line(pulled: Document, i: int) -> View | None:

@@ -8,10 +8,10 @@ def test_a_refused_push_says_why_without_a_traceback(tmp_path: Path) -> None:
     script = (
         "import sys\n"
         "from threads import cli\n"
-        "from threads.notion.plan import Refused\n"
-        "def push(*a, **k): raise Refused('the frontmatter has changed')\n"
-        "cli.sync.plan_push = push\n"
-        "cli.Session.from_chrome = classmethod(lambda cls, profile=None: None)\n"
+        "from threads.errors import ThreadsError\n"
+        "class Backend:\n"
+        "    def push(self, *a): raise ThreadsError('the frontmatter has changed')\n"
+        "cli.backend.for_file = lambda file, profile=None: (Backend(), 'url')\n"
         "sys.argv = ['threads', 'push', 'x.md']\n"
         "cli.main()\n"
     )
@@ -33,10 +33,10 @@ def run_push(
     script = (
         "import sys\n"
         "from threads import cli\n"
-        "from threads.notion.plan import Refused\n"
-        "def push(*a, **k): raise Refused('the frontmatter has changed')\n"
-        "cli.sync.plan_push = push\n"
-        "cli.Session.from_chrome = classmethod(lambda cls, profile=None: None)\n"
+        "from threads.errors import ThreadsError\n"
+        "class Backend:\n"
+        "    def push(self, *a): raise ThreadsError('the frontmatter has changed')\n"
+        "cli.backend.for_file = lambda file, profile=None: (Backend(), 'url')\n"
         f"sys.argv = ['threads', 'push', *{args!r}]\n"
         "cli.main()\n"
     )
@@ -64,8 +64,9 @@ def test_pull_imports_comment_threads_unless_told_not_to(tmp_path: Path) -> None
         script = (
             "import sys\n"
             "from threads import cli\n"
-            "cli.sync.pull = lambda session, url, file, with_comments: print(with_comments)\n"
-            "cli.Session.from_chrome = classmethod(lambda cls, profile=None: None)\n"
+            "class Backend:\n"
+            "    def pull(self, url, file, with_comments): print(with_comments)\n"
+            "cli.backend.for_url = lambda url, profile=None: Backend()\n"
             f"sys.argv = ['threads', 'pull', *{args!r}]\n"
             "cli.main()\n"
         )
@@ -88,13 +89,11 @@ def sync_with(tmp_path: Path, file_text: str) -> subprocess.CompletedProcess:
     script = (
         "import sys\n"
         "from threads import cli\n"
-        "class Pulled:\n"
-        "    def markdown(self): return 'pulled\\n'\n"
-        "cli.sync.load_snapshot = lambda file: Pulled()\n"
-        "cli.sync.url_in_frontmatter = lambda file: 'https://www.notion.so/x'\n"
-        "cli.sync.pull = lambda *a, **k: print('pull')\n"
-        "cli.push_file = lambda *a, **k: print('push')\n"
-        "cli.Session.from_chrome = classmethod(lambda cls, profile=None: None)\n"
+        "class Backend:\n"
+        "    def pulled_markdown(self, file): return 'pulled\\n'\n"
+        "    def pull(self, *a): print('pull')\n"
+        "    def push(self, *a): print('push')\n"
+        "cli.backend.for_file = lambda file, profile=None: (Backend(), 'url')\n"
         "sys.argv = ['threads', 'sync', 'x.md']\n"
         "cli.main()\n"
     )
