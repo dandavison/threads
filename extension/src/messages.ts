@@ -28,12 +28,13 @@ export type FromContent =
   | { type: "hello"; url: string }
   | { type: "focus"; id: string };
 
-/** Sent by the side panel to the content script: the part of the page each thread is on. */
-export type ToContent = {
-  type: "anchors";
-  anchors: { id: string; anchor: Anchor }[];
-  active: string | null;
-};
+/**
+ * Sent by the side panel to the content script: the part of the page each thread is on, or a
+ * scroll of the page by the wheel over the panel, answered with whether the page scrolled.
+ */
+export type ToContent =
+  | { type: "anchors"; anchors: { id: string; anchor: Anchor }[]; active: string | null }
+  | { type: "scroll"; deltaY: number };
 
 /** Sent by the side panel to the service worker; the response is a Compose or null. */
 export type TakeCompose = { type: "takeCompose"; tabId: number };

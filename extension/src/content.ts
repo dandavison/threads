@@ -18,7 +18,7 @@ function site(): Site | null {
   return null;
 }
 
-let anchors: ToContent["anchors"] = [];
+let anchors: { id: string; anchor: Anchor }[] = [];
 let active: string | null = null;
 /** Each thread's part of the page, or null if it isn't on the page. */
 const parts = new Map<string, Element | null>();
@@ -100,13 +100,30 @@ function scheduleReport(): void {
   });
 }
 
-chrome.runtime.onMessage.addListener((message: ToContent) => {
+chrome.runtime.onMessage.addListener((message: ToContent, _sender, sendResponse) => {
   if (message.type === "anchors") {
     anchors = message.anchors;
     active = message.active;
     resolveAll();
+  } else if (message.type === "scroll") {
+    const element = scroller();
+    const before = element.scrollTop;
+    element.scrollTop += message.deltaY;
+    sendResponse(element.scrollTop !== before);
   }
 });
+
+/** What scrolls the page: Notion scrolls an element of the page, not the window. */
+function scroller(): Element {
+  const middle = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
+  for (let e = middle; e; e = e.parentElement) {
+    const { overflowY } = getComputedStyle(e);
+    if ((overflowY === "auto" || overflowY === "scroll") && e.scrollHeight > e.clientHeight) {
+      return e;
+    }
+  }
+  return document.scrollingElement ?? document.documentElement;
+}
 
 document.addEventListener("scroll", scheduleReport, { capture: true, passive: true });
 window.addEventListener("resize", scheduleReport);

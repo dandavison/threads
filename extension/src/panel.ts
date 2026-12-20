@@ -291,6 +291,55 @@ function layout(): void {
   placed.forEach((p, i) => {
     p.card.el.style.top = `${tops[i] ?? 0}px`;
   });
+  // Tall enough for cards stacked below the panel's bottom edge, which it scrolls to once the
+  // page can scroll no further.
+  const last = placed.length - 1;
+  const bottom = last < 0 ? 0 : (tops[last] ?? 0) + (heights[last] ?? 0) + GAP;
+  column.style.height = `${Math.max(innerHeight, bottom)}px`;
+}
+
+/**
+ * The wheel over the panel scrolls the page, so that the cards move with the text they are on,
+ * as the page's own scrolling moves them. Over a card that can scroll in that direction, it
+ * scrolls the card. The panel itself scrolls, to show cards below its bottom edge, only once the
+ * page can scroll no further, and scrolls back before the page does.
+ */
+document.addEventListener(
+  "wheel",
+  (e) => {
+    if (canScroll(e.target, e.deltaY)) return;
+    e.preventDefault();
+    void scrollPage(e.deltaY);
+  },
+  { passive: false },
+);
+
+function canScroll(target: EventTarget | null, deltaY: number): boolean {
+  for (
+    let e = target instanceof Element ? target : null;
+    e && e !== document.body;
+    e = e.parentElement
+  ) {
+    const { overflowY } = getComputedStyle(e);
+    if (overflowY !== "auto" && overflowY !== "scroll") continue;
+    if (deltaY > 0 ? e.scrollTop + e.clientHeight < e.scrollHeight - 1 : e.scrollTop > 0)
+      return true;
+  }
+  return false;
+}
+
+async function scrollPage(deltaY: number): Promise<void> {
+  const panel = document.scrollingElement ?? document.documentElement;
+  if (deltaY < 0 && panel.scrollTop > 0) {
+    panel.scrollTop += deltaY;
+    return;
+  }
+  const ratio = positions ? devicePixelRatio / positions.dpr : 1;
+  const message: ToContent = { type: "scroll", deltaY: deltaY * ratio };
+  const scrolled =
+    tabId !== null &&
+    ((await chrome.tabs.sendMessage(tabId, message).catch(() => false)) as boolean);
+  if (!scrolled && deltaY > 0) panel.scrollTop += deltaY;
 }
 
 function div(className: string, text?: string): HTMLElement {
