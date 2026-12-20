@@ -62,7 +62,8 @@ Never weaken a refusal to make something work; tell the owner what was refused a
   `~/src/devenv/skills/threads/SKILL.md` (that repo has other uncommitted work of the owner's; commit
   only that file).
 - The command is installed with `uv tool install --editable .`, so edits take effect at once.
-- Every commit that changes the extension bumps the minor version in `extension/manifest.json`.
+- Every commit that changes the extension bumps the minor version in `extension/manifest.json`,
+  and is followed by `make extension`, so that `extension/dist` is what the owner reloads.
 - The extension: `make extension` builds it into `extension/dist`; the owner loads `extension/`
   unpacked in Chrome, and reloads it there after a build. `threads install-browser` registers
   `threads native-host` with Chrome, which starts it while the extension's side panel is open
