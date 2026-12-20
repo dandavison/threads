@@ -4,11 +4,11 @@
 import { github } from "./github";
 import { type Anchor, DRAFT, type FromContent, type ToContent } from "./messages";
 import { notion } from "./notion";
-import { type Site, text } from "./site";
+import { NOTION_HOSTS, type Site, text } from "./site";
 
 /** The site of the page now: GitHub moves between pages without reloading. */
 function site(): Site | null {
-  if (location.hostname === "www.notion.so") return notion;
+  if (NOTION_HOSTS.includes(location.hostname)) return notion;
   if (
     location.hostname === "github.com" &&
     /^\/[^/]+\/[^/]+\/issues\/\d+\/?$/.test(location.pathname)

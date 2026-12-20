@@ -1,5 +1,8 @@
 // The kinds of page the content script works on.
 
+/** Notion serves its web app from both domains. */
+export const NOTION_HOSTS = ["www.notion.so", "app.notion.com", "www.notion.com"];
+
 import type { Anchor } from "./messages";
 
 export interface Site {

@@ -12,6 +12,9 @@ from threads.notion.api import Session, load_tree, page_id_of, page_url
 from threads.notion.confirm import confirm
 from threads.notion.render import TITLE, Document, display
 
+# Notion serves its web app from both domains.
+HOSTS = ("www.notion.so", "notion.so", "app.notion.com", "www.notion.com", "notion.com")
+
 
 class NotionBackend:
     url_key = "notion-url"
@@ -21,7 +24,7 @@ class NotionBackend:
         self.profile = profile
 
     def owns(self, url: str) -> bool:
-        return urlparse(url).hostname in ("www.notion.so", "notion.so")
+        return urlparse(url).hostname in HOSTS
 
     def page_key(self, url: str) -> str:
         return page_id_of(url)

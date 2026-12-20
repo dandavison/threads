@@ -12,6 +12,7 @@ import {
   type TakeCompose,
   type ToContent,
 } from "./messages";
+import { NOTION_HOSTS } from "./site";
 
 const POLL_MS = 2000;
 const GAP = 8;
@@ -83,7 +84,7 @@ async function attempt(action: () => Promise<void>): Promise<void> {
 function isSupported(u: string): boolean {
   const { hostname, pathname } = new URL(u);
   return (
-    hostname === "www.notion.so" ||
+    NOTION_HOSTS.includes(hostname) ||
     (hostname === "github.com" && /^\/[^/]+\/[^/]+\/issues\/\d+\/?$/.test(pathname))
   );
 }
