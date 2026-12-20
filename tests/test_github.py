@@ -104,14 +104,17 @@ def test_an_issue_url_is_a_github_page() -> None:
 
 
 @pytest.mark.parametrize(
-    "url", ["https://github.com/acme/log/pull/7", "https://example.com/acme/log/issues/7"]
+    "url",
+    ["https://github.com/acme/log/pull/7", "https://example.com/acme/log/issues/7"],
 )
 def test_other_pages_are_refused(url: str) -> None:
     with pytest.raises(ThreadsError, match="Notion pages and GitHub issues"):
         backend.for_url(url)
 
 
-def test_a_body_from_github_has_unix_line_endings_and_no_blank_lines_around_it() -> None:
+def test_a_body_from_github_has_unix_line_endings_and_no_blank_lines_around_it() -> (
+    None
+):
     assert normalize_body("\r\nOne\r\n\r\nTwo\r\n\r\n") == "One\n\nTwo"
     assert normalize_body(None) == ""
 
@@ -144,19 +147,25 @@ def test_pull_refuses_a_post_with_a_line_like_a_marker(repo: Path) -> None:
 
 def test_push_writes_an_edited_comment_and_rewrites_the_file(repo: Path) -> None:
     b, github, file = pulled(repo)
-    file.write_text(file.read_text().replace("First comment.", "First comment, edited."))
+    file.write_text(
+        file.read_text().replace("First comment.", "First comment, edited.")
+    )
 
     b.push(file, True, False)
 
     assert github.writes == [("101", "# Entry\n\nFirst comment, edited.")]
-    assert file.read_text() == PULLED.replace("First comment.", "First comment, edited.")
+    assert file.read_text() == PULLED.replace(
+        "First comment.", "First comment, edited."
+    )
     assert b.pulled_markdown(file) == file.read_text()
 
 
 def test_push_writes_an_edited_title_and_issue_body(repo: Path) -> None:
     b, github, file = pulled(repo)
     file.write_text(
-        file.read_text().replace("# Notes", "# Better notes").replace("item two", "item 2")
+        file.read_text()
+        .replace("# Notes", "# Better notes")
+        .replace("item two", "item 2")
     )
 
     b.push(file, True, False)
@@ -215,11 +224,11 @@ def test_push_refuses_to_edit_someone_elses_comment(repo: Path) -> None:
     assert github.writes == []
 
 
-def test_push_refuses_edited_markers(repo: Path) -> None:
+def test_push_refuses_edits_to_the_lines_that_start_each_comment(repo: Path) -> None:
     b, github, file = pulled(repo)
     file.write_text(file.read_text().replace("<!-- comment 102 by @alice -->\n\n", ""))
 
-    with pytest.raises(ThreadsError, match="marker"):
+    with pytest.raises(ThreadsError, match="lines that start each comment"):
         b.push(file, True, False)
     assert github.writes == []
 
@@ -298,12 +307,16 @@ def test_a_part_of_the_page_is_on_the_line_it_wrote(repo: Path) -> None:
     assert b.line_of_anchor(file, anchor("issue", 2, "item two")) == line_of(
         file, "- item two"
     )
-    assert b.line_of_anchor(file, anchor("title", 0, "Notes")) == line_of(file, "# Notes")
+    assert b.line_of_anchor(file, anchor("title", 0, "Notes")) == line_of(
+        file, "# Notes"
+    )
 
 
 def test_a_part_of_the_page_follows_edits_above_its_line(repo: Path) -> None:
     b, _, file = pulled(repo)
-    file.write_text(file.read_text().replace("Intro paragraph.", "New.\n\nIntro paragraph."))
+    file.write_text(
+        file.read_text().replace("Intro paragraph.", "New.\n\nIntro paragraph.")
+    )
     assert b.line_of_anchor(file, anchor("101", 1, "First comment.")) == line_of(
         file, "First comment."
     )
@@ -330,14 +343,18 @@ def test_a_part_of_the_page_changed_on_github_since_the_pull_is_refused(
 
 def test_a_line_is_on_the_part_of_the_page_that_wrote_it(repo: Path) -> None:
     b, _, file = pulled(repo)
-    file.write_text(file.read_text().replace("Intro paragraph.", "New.\n\nIntro paragraph."))
+    file.write_text(
+        file.read_text().replace("Intro paragraph.", "New.\n\nIntro paragraph.")
+    )
     assert b.anchor_of_line(file, line_of(file, "- item two")) == anchor(
         "issue", 2, "item two"
     )
     assert b.anchor_of_line(file, line_of(file, "First comment.")) == anchor(
         "101", 1, "First comment."
     )
-    assert b.anchor_of_line(file, line_of(file, "# Notes")) == anchor("title", 0, "Notes")
+    assert b.anchor_of_line(file, line_of(file, "# Notes")) == anchor(
+        "title", 0, "Notes"
+    )
 
 
 def test_an_edited_line_or_a_marker_is_on_no_part_of_the_page(repo: Path) -> None:

@@ -268,7 +268,12 @@ def test_a_comment_on_a_github_issue_is_on_the_line_of_the_part_clicked(
     anchor = {"post": "101", "index": 1, "text": "First comment."}
 
     [thread] = host.handle(
-        {"type": "comment", "url": f"{URL}#issuecomment-101", "anchor": anchor, "body": "?"}
+        {
+            "type": "comment",
+            "url": f"{URL}#issuecomment-101",
+            "anchor": anchor,
+            "body": "?",
+        }
     )["threads"]
 
     assert thread["anchor"] == anchor
