@@ -1,0 +1,7 @@
+::highlight(threads) {
+  background-color: rgb(234 179 8 / 0.2);
+}
+
+::highlight(threads-active) {
+  background-color: rgb(234 179 8 / 0.45);
+}

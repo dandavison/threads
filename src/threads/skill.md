@@ -1,6 +1,6 @@
 ---
 name: threads
-description: Work on a Notion page as a local Markdown file, review it with delta, add d2 diagrams to it, and push edits back to Notion without disturbing anything else on the page. Use when the person asks how to work on a Notion page, pulls a Notion page into a repo to edit or review it, asks for diagrams in such a file, or asks to push it to Notion.
+description: Work on a Notion page as a local Markdown file, review it with delta, add d2 diagrams to it, and push edits back to Notion without disturbing anything else on the page. Use when the person asks how to work on a Notion page, pulls a Notion page into a repo to edit or review it, asks for diagrams in such a file, asks to push it to Notion, or asks you to answer comments they made on a Notion page in Chrome.
 ---
 
 # Notion pages as Markdown files
@@ -72,6 +72,15 @@ delta tui. Read and answer threads as the delta skill describes.
 `threads review` takes over the terminal it runs in, so to open a page for the
 person, run it in a tmux pane beside yours:
 `tmux split-window -h -t "$TMUX_PANE" -c "$PWD" "threads review <file>"`.
+
+## Comments in the browser
+
+The person can also comment on the page in Chrome, with the threads extension: they
+alt-click a block, and the comment starts a delta workspace thread on the line of the
+pulled file that the block wrote, with a message asking an agent to respond. Answer
+these as the delta skill describes: listen with `delta tui threads listen --workspace`
+in the repository the file is in. Make the changes they ask for in the file, never in
+Notion: the person reviews them and pushes.
 
 ## Commands
 

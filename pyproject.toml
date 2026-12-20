@@ -1,7 +1,7 @@
 [project]
 name = "threads"
 version = "0.1.0"
-description = "Work on Notion pages as Markdown files, pushing edits as changes to just the blocks edited"
+description = "Work on Notion pages as Markdown files, with comment threads on them in delta tui and Chrome"
 
 authors = [
     { name = "Dan Davison", email = "dandavison7@gmail.com" }

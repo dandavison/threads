@@ -1,0 +1,10 @@
+{
+  "name": "threads-extension",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
+    "@types/chrome": "^0.3.10",
+    "typescript": "^7.1.2"
+  }
+}

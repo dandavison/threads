@@ -1,0 +1,352 @@
+// The side panel: a column of comment threads, each beside the block it is on.
+
+import {
+  type Compose,
+  type ComposeReady,
+  DRAFT,
+  type FromContent,
+  type HostRequest,
+  type HostResponse,
+  type HostThread,
+  type Positions,
+  type TakeCompose,
+  type ToContent,
+} from "./messages";
+
+const POLL_MS = 2000;
+const GAP = 8;
+
+const column = document.getElementById("column") as HTMLElement;
+const empty = document.getElementById("empty") as HTMLElement;
+const errorBar = document.getElementById("error") as HTMLElement;
+const orphans = document.getElementById("orphans") as HTMLDetailsElement;
+const orphanList = orphans.querySelector(".list") as HTMLElement;
+const orphanSummary = orphans.querySelector("summary") as HTMLElement;
+
+let windowId: number;
+let tabId: number | null = null;
+let url: string | null = null;
+let threads: HostThread[] = [];
+let draft: Compose | null = null;
+let active: string | null = null;
+let positions: Positions | null = null;
+let anchorsKey = "";
+/** Whether the last request for the page's threads succeeded, so that polling goes on. */
+let polling = false;
+
+type Card = { el: HTMLElement; content: HTMLElement; input: HTMLTextAreaElement; key: string };
+const cards = new Map<string, Card>();
+
+// The native host, `threads native-host`, runs while the panel is open.
+
+let port: chrome.runtime.Port | null = null;
+let nextId = 0;
+const waiting = new Map<number, (r: HostResponse) => void>();
+
+function connect(): chrome.runtime.Port {
+  const p = chrome.runtime.connectNative("threads");
+  p.onMessage.addListener((message: HostResponse & { id: number }) => {
+    waiting.get(message.id)?.(message);
+    waiting.delete(message.id);
+  });
+  p.onDisconnect.addListener(() => {
+    const error = chrome.runtime.lastError?.message ?? "The threads native host exited";
+    for (const resolve of waiting.values()) resolve({ error });
+    waiting.clear();
+    port = null;
+  });
+  return p;
+}
+
+async function host(request: HostRequest): Promise<HostThread[]> {
+  port ??= connect();
+  const id = nextId++;
+  const response = await new Promise<HostResponse>((resolve) => {
+    waiting.set(id, resolve);
+    port?.postMessage({ ...request, id });
+  });
+  if ("error" in response) throw new Error(response.error);
+  return response.threads;
+}
+
+/** Run an action, showing any error in the panel. */
+async function attempt(action: () => Promise<void>): Promise<void> {
+  try {
+    await action();
+    errorBar.hidden = true;
+  } catch (e) {
+    errorBar.textContent = e instanceof Error ? e.message : String(e);
+    errorBar.hidden = false;
+  }
+}
+
+function isNotionPage(u: string): boolean {
+  return new URL(u).hostname === "www.notion.so";
+}
+
+/** Whether two URLs are of the same page, which Notion's query and fragment don't change. */
+function samePage(a: string | null, b: string | null): boolean {
+  if (a === null || b === null) return a === b;
+  const [x, y] = [new URL(a), new URL(b)];
+  return x.origin === y.origin && x.pathname === y.pathname;
+}
+
+async function switchTab(): Promise<void> {
+  const [tab] = await chrome.tabs.query({ active: true, windowId });
+  tabId = tab?.id ?? null;
+  setUrl(tab?.url ?? null);
+  await takeCompose();
+}
+
+function setUrl(next: string | null): void {
+  url = next;
+  threads = [];
+  draft = null;
+  active = null;
+  positions = null;
+  anchorsKey = "";
+  polling = false;
+  render();
+  void attempt(refresh);
+}
+
+async function refresh(): Promise<void> {
+  polling = false;
+  if (url === null || !isNotionPage(url)) return;
+  const requested = url;
+  const next = await host({ type: "threads", url });
+  if (url !== requested) return;
+  threads = next;
+  polling = true;
+  render();
+}
+
+async function takeCompose(): Promise<void> {
+  if (tabId === null) return;
+  const request: TakeCompose = { type: "takeCompose", tabId };
+  const compose = (await chrome.runtime.sendMessage(request)) as Compose | null;
+  if (!compose) return;
+  if (!samePage(compose.url, url)) setUrl(compose.url);
+  draft = compose;
+  setActive(DRAFT);
+}
+
+function sendAnchors(): void {
+  if (tabId === null) return;
+  const anchors = threads.flatMap((t) => (t.blockId ? [{ id: t.id, blockId: t.blockId }] : []));
+  if (draft) anchors.push({ id: DRAFT, blockId: draft.blockId });
+  const key = JSON.stringify([anchors, active]);
+  if (key === anchorsKey) return;
+  anchorsKey = key;
+  const message: ToContent = { type: "anchors", anchors, active };
+  // Rejects on pages without the content script: their threads are listed as not on the page.
+  chrome.tabs.sendMessage(tabId, message).catch(() => {});
+}
+
+function setActive(id: string | null): void {
+  if (active === DRAFT && id !== DRAFT) draft = null;
+  active = id;
+  render();
+  if (id) cards.get(id)?.input.focus();
+}
+
+async function submit(id: string, body: string): Promise<void> {
+  if (url === null) return;
+  if (id === DRAFT) {
+    if (!draft) return;
+    const before = new Set(threads.map((t) => t.id));
+    threads = await host({ type: "comment", url, blockId: draft.blockId, body });
+    draft = null;
+    setActive(threads.find((t) => !before.has(t.id))?.id ?? null);
+  } else {
+    threads = await host({ type: "reply", url, threadId: id, body });
+    const card = cards.get(id);
+    if (card) card.input.value = "";
+    render();
+  }
+  polling = true;
+}
+
+function render(): void {
+  sendAnchors();
+  const items: { id: string; thread: HostThread | null; quote: string }[] = threads.map((t) => ({
+    id: t.id,
+    thread: t,
+    quote: t.lineText ?? "",
+  }));
+  if (draft) items.push({ id: DRAFT, thread: null, quote: draft.text });
+
+  for (const [id, card] of cards) {
+    if (!items.some((i) => i.id === id)) {
+      card.el.remove();
+      cards.delete(id);
+    }
+  }
+  for (const item of items) {
+    const card = cards.get(item.id) ?? createCard(item.id);
+    const key = JSON.stringify([item.thread?.comments, item.quote]);
+    if (key !== card.key) {
+      card.content.replaceChildren(...cardContent(item.thread, item.quote));
+      card.key = key;
+    }
+    card.el.classList.toggle("active", item.id === active);
+    card.input.hidden = item.id !== active;
+  }
+  empty.textContent =
+    url && isNotionPage(url) ? "Alt-click a block to comment" : "threads works on Notion pages";
+  empty.hidden = items.length > 0;
+  layout();
+}
+
+function createCard(id: string): Card {
+  const el = document.createElement("article");
+  el.className = "card";
+  const content = document.createElement("div");
+  const input = document.createElement("textarea");
+  input.rows = 1;
+  input.placeholder = id === DRAFT ? "Comment" : "Reply";
+  input.addEventListener("input", () => {
+    input.style.height = "auto";
+    input.style.height = `${input.scrollHeight}px`;
+    layout();
+  });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      setActive(null);
+    } else if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      const body = input.value.trim();
+      if (body) void attempt(() => submit(id, body));
+    }
+  });
+  el.append(content, input);
+  el.addEventListener("click", () => active !== id && setActive(id));
+  const card = { el, content, input, key: "" };
+  cards.set(id, card);
+  return card;
+}
+
+function cardContent(thread: HostThread | null, quote: string): HTMLElement[] {
+  const nodes: HTMLElement[] = [];
+  const q = quote.replace(/\s+/g, " ").trim();
+  if (q) nodes.push(div("quote", q));
+  for (const c of thread?.comments ?? []) {
+    const comment = div(c.unfinished ? "comment progress" : "comment");
+    const meta = div("meta");
+    meta.append(
+      span("author", c.agent ?? "You"),
+      span("time", c.unfinished ? "working…" : formatTime(c.createdAt)),
+    );
+    comment.append(meta, div("body", c.body));
+    nodes.push(comment);
+  }
+  return nodes;
+}
+
+/**
+ * Put each card beside its block. The active card is exactly beside its block; other cards move
+ * up or down so that none overlap. Cards whose block is not on the page go in a list at the
+ * bottom.
+ */
+function layout(): void {
+  const placed: { card: Card; top: number; id: string }[] = [];
+  const lost: Card[] = [];
+  for (const [id, card] of cards) {
+    const p = positions?.positions[id];
+    if (positions && p !== null && p !== undefined) {
+      // Convert from the page's viewport to the panel's, which ends at the same screen position
+      // at the bottom of the window but may have a different zoom.
+      const ratio = positions.dpr / devicePixelRatio;
+      placed.push({ card, id, top: p * ratio + innerHeight - positions.viewportHeight * ratio });
+    } else {
+      lost.push(card);
+    }
+  }
+
+  for (const { card } of placed) if (card.el.parentElement !== column) column.append(card.el);
+  for (const card of lost) if (card.el.parentElement !== orphanList) orphanList.append(card.el);
+  orphans.hidden = lost.length === 0;
+  orphanSummary.textContent = `${lost.length} not on this page`;
+
+  placed.sort((a, b) => a.top - b.top);
+  const heights = placed.map((p) => p.card.el.offsetHeight);
+  const tops = placed.map((p) => p.top);
+  const pivot = Math.max(
+    0,
+    placed.findIndex((p) => p.id === active),
+  );
+  for (let i = pivot + 1; i < placed.length; i++) {
+    tops[i] = Math.max(tops[i] ?? 0, (tops[i - 1] ?? 0) + (heights[i - 1] ?? 0) + GAP);
+  }
+  for (let i = pivot - 1; i >= 0; i--) {
+    tops[i] = Math.min(tops[i] ?? 0, (tops[i + 1] ?? 0) - (heights[i] ?? 0) - GAP);
+  }
+  placed.forEach((p, i) => {
+    p.card.el.style.top = `${tops[i] ?? 0}px`;
+  });
+}
+
+function div(className: string, text?: string): HTMLElement {
+  const el = document.createElement("div");
+  el.className = className;
+  if (text !== undefined) el.textContent = text;
+  return el;
+}
+
+function span(className: string, text: string): HTMLElement {
+  const el = document.createElement("span");
+  el.className = className;
+  el.textContent = text;
+  return el;
+}
+
+function formatTime(iso: string): string {
+  const d = new Date(iso);
+  return d.toDateString() === new Date().toDateString()
+    ? d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+    : d.toLocaleDateString([], { month: "short", day: "numeric" });
+}
+
+chrome.runtime.onMessage.addListener((message: FromContent | ComposeReady, sender) => {
+  if (message.type === "composeReady") {
+    if (message.tabId === tabId) void attempt(takeCompose);
+    return;
+  }
+  if (sender.tab?.id !== tabId) return;
+  switch (message.type) {
+    case "hello":
+      if (!samePage(message.url, url)) {
+        setUrl(message.url);
+      } else {
+        anchorsKey = "";
+        void attempt(refresh);
+      }
+      break;
+    case "positions":
+      if (!samePage(message.url, url)) return;
+      positions = message;
+      layout();
+      break;
+    case "focus":
+      setActive(message.id);
+      break;
+  }
+});
+
+chrome.tabs.onActivated.addListener((info) => {
+  if (info.windowId === windowId) void attempt(switchTab);
+});
+
+chrome.tabs.onUpdated.addListener((id, change) => {
+  if (id === tabId && change.url && !samePage(change.url, url)) setUrl(change.url);
+});
+
+window.addEventListener("resize", layout);
+
+void (async () => {
+  windowId = (await chrome.windows.getCurrent()).id ?? chrome.windows.WINDOW_ID_CURRENT;
+  await attempt(switchTab);
+  setInterval(() => {
+    if (polling) void attempt(refresh);
+  }, POLL_MS);
+})();

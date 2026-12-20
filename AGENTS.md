@@ -1,8 +1,10 @@
 # threads: instructions for agents
 
 `threads` pulls a Notion page to a Markdown file in a git repository, and pushes edits back as
-changes to just the blocks edited. The owner reviews the files in delta tui. It is for the owner
-alone; there are no other users and no backwards compatibility to keep.
+changes to just the blocks edited. The owner reviews the files in delta tui. A Chrome extension
+(`extension/`) shows the file's delta threads beside the Notion page's blocks, and starts and
+answers them there. It is for the owner alone; there are no other users and no backwards
+compatibility to keep.
 
 Keep this file true and short: after each change, rewrite what it made untrue, and add only what a
 new agent in this repo would need but could not learn from the code and tests. Remove anything the
@@ -29,6 +31,12 @@ Never weaken a refusal to make something work; tell the owner what was refused a
   `~/src/devenv/skills/threads/SKILL.md` (that repo has other uncommitted work of the owner's; commit
   only that file).
 - The command is installed with `uv tool install --editable .`, so edits take effect at once.
+- The extension: `make extension` builds it into `extension/dist`; the owner loads `extension/`
+  unpacked in Chrome, and reloads it there after a build. `threads install-browser` registers
+  `threads native-host` with Chrome, which starts it while the extension's side panel is open
+  (`src/threads/browser.py`).
+- The extension and `make test` need a delta with `delta tui threads show --json` and
+  `--message` on `threads comment` and `threads reply`.
 
 ## Notion's private API, as found by experiment
 
@@ -65,6 +73,7 @@ Never weaken a refusal to make something work; tell the owner what was refused a
 
 ## Not built
 
+- GitHub issues, as a second kind of page to pull, push and comment on.
 - After a write, checking that each block's version rose only by push's own write, to report a
   concurrent edit that was overwritten.
 - Posting a reply written in delta tui to its Notion thread.

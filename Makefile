@@ -9,8 +9,14 @@ lint:
 	uv run ruff format --check src tests
 	uv run ruff check src tests
 	uv run ty check src tests
+	cd extension && bun install --frozen-lockfile && bunx tsc && bunx biome check .
 
-.PHONY: test test-notion lint
+# Builds the Chrome extension into extension/dist; reload it at chrome://extensions after.
+extension:
+	cd extension && bun install --frozen-lockfile && \
+		bun build src/background.ts src/content.ts src/panel.ts --outdir dist --format iife --target browser
+
+.PHONY: test test-notion lint extension
 
 # The owner's copy of the skill.
 skill:
