@@ -23,7 +23,6 @@ const orphans = document.getElementById("orphans") as HTMLDetailsElement;
 const orphanList = orphans.querySelector(".list") as HTMLElement;
 const orphanSummary = orphans.querySelector("summary") as HTMLElement;
 
-let windowId: number;
 let tabId: number | null = null;
 let url: string | null = null;
 let threads: HostThread[] = [];
@@ -96,8 +95,9 @@ function samePage(a: string | null, b: string | null): boolean {
   return x.origin === y.origin && x.pathname === y.pathname;
 }
 
-async function switchTab(): Promise<void> {
-  const [tab] = await chrome.tabs.query({ active: true, windowId });
+/** Take the tab the panel was opened on: the active tab when it opens. */
+async function takeTab(): Promise<void> {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   tabId = tab?.id ?? null;
   setUrl(tab?.url ?? null);
   await takeCompose();
@@ -340,10 +340,6 @@ chrome.runtime.onMessage.addListener((message: FromContent | ComposeReady, sende
   }
 });
 
-chrome.tabs.onActivated.addListener((info) => {
-  if (info.windowId === windowId) void attempt(switchTab);
-});
-
 chrome.tabs.onUpdated.addListener((id, change) => {
   if (id === tabId && change.url && !samePage(change.url, url)) setUrl(change.url);
 });
@@ -351,8 +347,7 @@ chrome.tabs.onUpdated.addListener((id, change) => {
 window.addEventListener("resize", layout);
 
 void (async () => {
-  windowId = (await chrome.windows.getCurrent()).id ?? chrome.windows.WINDOW_ID_CURRENT;
-  await attempt(switchTab);
+  await attempt(takeTab);
   setInterval(() => {
     if (polling) void attempt(refresh);
   }, POLL_MS);
