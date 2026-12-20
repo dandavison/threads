@@ -10,6 +10,29 @@ Keep this file true and short: after each change, rewrite what it made untrue, a
 new agent in this repo would need but could not learn from the code and tests. Remove anything the
 code or a test now makes plain, and anything that no longer matters.
 
+## Handoff: where the work is
+
+- The browser comments depend on delta changes that are not merged: branch
+  `threads-cli-for-browser` of `~/src/delta-tui`, worktree
+  `~/worktrees/delta-tui/threads-cli-for-browser/delta-tui`. It adds `--message` to
+  `threads comment` and `threads reply`, and `threads show --json`, for workspace threads only.
+  The owner's `delta` is built from it; don't merge it unless the owner asks.
+- The extension has not been tried in Chrome yet. It assumes that every block on a Notion page has
+  a `data-block-id`, that the page title's element has the page's id, and that alt-click doesn't
+  clash with Notion's editor. Check these first if it misbehaves.
+- Threads live only in delta, on the pulled file: the extension never stores anything. The native
+  host finds a page's file by the page id in `notion-url:` frontmatter under `~/src` (`rg`), and
+  keeps the result only in memory while the side panel is open.
+- A thread is on a line of the file. Alt-click gives a block id; the pull's snapshot maps it to the
+  block's line, following edits since the pull. A line edited since the pull is on no block, and
+  the panel lists its thread as not on the page. Nothing matches text, so nothing is placed on a
+  guess.
+- Agents answer browser comments with the delta skill: `delta tui threads listen --workspace` in
+  the repo of the pulled file.
+- Next: GitHub issues, pulled to a file and pushed back like Notion pages, never overwriting
+  someone else's edit, with comments in the browser too. How to tell which line of an issue's
+  Markdown a part of GitHub's rendered issue came from is not decided.
+
 ## What must never happen
 
 - Overwriting an edit someone made in Notion, the owner's or anyone's.
