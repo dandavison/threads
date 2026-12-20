@@ -1,5 +1,5 @@
-"""`threads`: work on shared documents, Notion pages, as Markdown files, with
-comment threads on them in delta tui and in Chrome."""
+"""`threads`: work on shared documents, Notion pages and GitHub issues, as Markdown
+files, with comment threads on them in delta tui and in Chrome."""
 
 import json
 import os
@@ -15,8 +15,8 @@ from threads import backend, browser, files
 from threads.errors import ThreadsError
 
 app = typer.Typer(
-    help="Work on Notion pages as Markdown files: pull a page to a file, edit it, "
-    "and push the edits back.",
+    help="Work on Notion pages and GitHub issues as Markdown files: pull a page to a "
+    "file, edit it, and push the edits back.",
     no_args_is_help=True,
     add_completion=False,
     pretty_exceptions_enable=False,
@@ -58,15 +58,16 @@ def pull(
         bool,
         typer.Option(
             "--comments/--no-comments",
-            help="import the page's comment threads into delta tui's threads on "
+            help="import a Notion page's comment threads into delta tui's threads on "
             "the file",
         ),
     ] = True,
     profile: Profile = None,
 ) -> None:
-    """Write a page to a Markdown file in a git repository, and its images to a
-    directory beside it named after it. Refuses to overwrite edits made since the
-    last pull that git has not committed."""
+    """Write a page to a Markdown file in a git repository: a Notion page, with its
+    images in a directory beside the file named after it, or a GitHub issue, with
+    its comments. Refuses to overwrite edits made since the last pull that git has
+    not committed."""
     if file is None:
         file = Path(url_or_file)
         b, url = backend.for_file(file, profile)
@@ -86,8 +87,10 @@ def push(
     pause: Pause = False,
     profile: Profile = None,
 ) -> None:
-    """Push the file's edits since the pull to the page, as changes to the blocks
-    edited. Prints the changes and asks first. Refuses:
+    """Push the file's edits since the pull to the page. Prints the changes and asks
+    first, then rewrites the file as the page now is.
+
+    A Notion page's edits are pushed as changes to the blocks edited. Push refuses:
 
     \b
     - a block changed in Notion since the pull;
@@ -95,8 +98,13 @@ def push(
     - an edit that drops the text a comment thread is anchored to;
     - edits push can't make exactly (tables, images, ...).
 
-    After pushing it checks that no other block changed and that every comment
-    thread is still anchored, then rewrites the file as Notion now has it."""
+    A GitHub issue's edits are pushed as new versions of its title and of each
+    post edited: the description and comments. Push refuses:
+
+    \b
+    - a title or post changed on GitHub since the pull;
+    - an edit to someone else's post;
+    - changes to the lines that start each post."""
 
     def run() -> None:
         b, _ = backend.for_file(file, profile)
@@ -136,8 +144,9 @@ def open_(
         ),
     ],
 ) -> None:
-    """Open the page in the browser at the block a line of the file came from. The
-    line can be one moved by edits since the last pull, but not one edited."""
+    """Open the page in the browser at the block or comment a line of the file came
+    from. The line can be one moved by edits since the last pull, but not one
+    edited."""
     name, _, line = location.rpartition(":")
     if not name or not line.isdigit():
         raise ThreadsError(

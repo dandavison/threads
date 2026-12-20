@@ -1,10 +1,10 @@
 # threads: instructions for agents
 
-`threads` pulls a Notion page to a Markdown file in a git repository, and pushes edits back as
-changes to just the blocks edited. The owner reviews the files in delta tui. A Chrome extension
-(`extension/`) shows the file's delta threads beside the Notion page's blocks, and starts and
-answers them there. It is for the owner alone; there are no other users and no backwards
-compatibility to keep.
+`threads` pulls a Notion page or GitHub issue to a Markdown file in a git repository, and pushes
+edits back. The owner reviews the files in delta tui. A Chrome extension (`extension/`) shows the
+file's delta threads beside the parts of the page they came from, and starts and answers them
+there. Each kind of page is a backend (`src/threads/backend.py`; `notion/`, `github/`). It is for
+the owner alone; there are no other users and no backwards compatibility to keep.
 
 Keep this file true and short: after each change, rewrite what it made untrue, and add only what a
 new agent in this repo would need but could not learn from the code and tests. Remove anything the
@@ -17,28 +17,36 @@ code or a test now makes plain, and anything that no longer matters.
   `~/worktrees/delta-tui/threads-cli-for-browser/delta-tui`. It adds `--message` to
   `threads comment` and `threads reply`, and `threads show --json`, for workspace threads only.
   The owner's `delta` is built from it; don't merge it unless the owner asks.
-- The extension has not been tried in Chrome yet. It assumes that every block on a Notion page has
-  a `data-block-id`, that the page title's element has the page's id, and that alt-click doesn't
-  clash with Notion's editor. Check these first if it misbehaves.
+- The extension has not been tried in Chrome yet. On Notion it assumes that every block has a
+  `data-block-id`, that the page title's element has the page's id, and that alt-click doesn't
+  clash with Notion's editor. On GitHub, its rule for finding a post's blocks was checked only
+  against the HTML GitHub serves for seven public delta issues, read with BeautifulSoup: every
+  post's blocks matched `blocks()`. The page as Chrome renders it, and with chrome-etc's changes,
+  is unchecked. Check these first if it misbehaves.
+- The owner's chrome-etc extension (`~/src/chrome-etc`) changes GitHub issue pages: it folds
+  comments vertically and horizontally, so parts of the page are clipped out of view, and draws d2
+  code blocks as diagrams, hiding the code block. `extension/src/github.ts` and `content.ts` allow
+  for both. The owner keeps chrome-etc as a separate extension.
 - Threads live only in delta, on the pulled file: the extension never stores anything. The native
-  host finds a page's file by the page id in `notion-url:` frontmatter under `~/src` (`rg`), and
-  keeps the result only in memory while the side panel is open.
-- A thread is on a line of the file. Alt-click gives a block id; the pull's snapshot maps it to the
-  block's line, following edits since the pull. A line edited since the pull is on no block, and
-  the panel lists its thread as not on the page. Nothing matches text, so nothing is placed on a
-  guess.
+  host finds a page's file by its URL's page in the `notion-url:` or `github-url:` frontmatter of
+  files under `~/src` (`rg`), and keeps the result only in memory while the side panel is open.
+- A thread is on a line of the file. Alt-click gives an anchor, which the backend maps to a line
+  of the pull's snapshot, and follows through edits since the pull; a line edited since the pull
+  is on no part of the page, and the panel lists its thread as not shown. A Notion anchor is a
+  block id. A GitHub anchor is a post, the index of a block in it, and the block's text, which
+  must be similar to the pulled block's (`github/blocks.py`); GitHub's page has no line numbers.
 - Agents answer browser comments with the delta skill: `delta tui threads listen --workspace` in
   the repo of the pulled file.
-- Next: GitHub issues, pulled to a file and pushed back like Notion pages, never overwriting
-  someone else's edit, with comments in the browser too. How to tell which line of an issue's
-  Markdown a part of GitHub's rendered issue came from is not decided.
+- The owner skips browser tests for now: chrome-etc's Playwright tests are thought to be broken.
 
 ## What must never happen
 
-- Overwriting an edit someone made in Notion, the owner's or anyone's.
+- Overwriting an edit someone made in Notion or on GitHub, the owner's or anyone's.
 - Detaching or deleting a comment thread, or turning a live mention into plain text.
 
-The code refuses instead (`plan.py`, `sync.check_unchanged_since_planned`), and the tests check it.
+The code refuses instead (`notion/plan.py`, `notion/sync.check_unchanged_since_planned`,
+`github/backend.push`), and the tests check it. GitHub has no conditional update, so an edit made
+on GitHub between push's check and its write is lost.
 Never weaken a refusal to make something work; tell the owner what was refused and why.
 
 ## Working here
@@ -96,7 +104,7 @@ Never weaken a refusal to make something work; tell the owner what was refused a
 
 ## Not built
 
-- GitHub issues, as a second kind of page to pull, push and comment on.
+- Adding or deleting a GitHub comment from the file; pull requests.
 - After a write, checking that each block's version rose only by push's own write, to report a
   concurrent edit that was overwritten.
 - Posting a reply written in delta tui to its Notion thread.
