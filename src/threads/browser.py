@@ -144,6 +144,8 @@ class Host:
                 file = self.file_of_thread(page_files, thread_id)
                 self.delta(file, ["reply", thread_id], body)
                 return self.threads(b, page_files)
+            case {"type": "attach", "url": str(url)}:
+                return self.attach(url, request.get("repo"))
             case _:
                 die(f"Invalid request: {request!r}")
 
@@ -156,6 +158,24 @@ class Host:
 
     def page_key(self, url: str) -> str:
         return backend.for_url(url).page_key(url)
+
+    def attach(self, url: str, repo: object) -> dict[str, Any]:
+        """Add a link to the conversation in `repo`, before anyone comments on its
+        page, so that the page finds the conversation from any tab, window or Chrome
+        profile: start its file there, if it has none."""
+        b, page_files = self.page(url)
+        if not page_files:
+            b, page_files = self.start_page(b, url, {}, repo)
+            return self.threads(b, page_files)
+        roots = list(self.by_worktree(page_files))
+        if (
+            not isinstance(repo, str)
+            or files.worktree(Path(repo) / "-")[0] not in roots
+        ):
+            die(
+                f"This page is already in the conversation in {', '.join(map(str, roots))}"
+            )
+        return self.threads(b, page_files)
 
     def start_page(
         self, b: Backend, url: str, anchor: dict[str, Any], repo: object
