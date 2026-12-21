@@ -14,7 +14,9 @@ lint:
 # Builds the Chrome extension into extension/dist; reload it at chrome://extensions after.
 extension:
 	cd extension && bun install --frozen-lockfile && \
-		bun build src/background.ts src/content.ts src/panel.ts --outdir dist --format iife --target browser
+		bun build src/background.ts src/content.ts src/panel.ts --outdir dist --format iife --target browser && \
+		cp node_modules/highlight.js/styles/github.css dist/hljs-light.css && \
+		cp node_modules/highlight.js/styles/github-dark.css dist/hljs-dark.css
 
 .PHONY: test test-notion lint extension
 

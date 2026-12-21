@@ -7,6 +7,8 @@
   --accent: rgb(234 179 8);
   --error: #c62828;
   --pulse: rgb(147 51 234);
+  --code-bg: #f3f4f6;
+  --link: #0969da;
   color-scheme: light dark;
 }
 
@@ -19,6 +21,8 @@
     --border: #33353a;
     --error: #ef9a9a;
     --pulse: rgb(192 132 252);
+    --code-bg: #2a2c31;
+    --link: #58a6ff;
   }
 }
 
@@ -117,8 +121,78 @@ body {
 }
 
 .body {
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.body > :first-child {
+  margin-top: 0;
+}
+
+.body > :last-child {
+  margin-bottom: 0;
+}
+
+.body :is(p, ul, ol, pre, blockquote, table) {
+  margin: 0 0 6px;
+}
+
+.body :is(ul, ol) {
+  padding-left: 18px;
+}
+
+.body :is(h1, h2, h3, h4, h5, h6) {
+  margin: 8px 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.body code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--code-bg);
+  font:
+    12px / 1.45 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+}
+
+.body pre {
+  padding: 8px 10px;
+  overflow-x: auto;
+  border-radius: 6px;
+  background: var(--code-bg);
+}
+
+/* The highlighting theme's own background would show inside the code block's. */
+.body pre code,
+.body pre code.hljs {
+  padding: 0;
+  background: none;
+}
+
+.body blockquote {
+  padding-left: 8px;
+  border-left: 2px solid var(--border);
+  color: var(--muted);
+}
+
+.body a {
+  color: var(--link);
+}
+
+.body table {
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.body :is(th, td) {
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+}
+
+.body img {
+  max-width: 100%;
 }
 
 .progress .body {

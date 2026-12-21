@@ -1,5 +1,6 @@
 // The side panel: a column of comment threads, each beside the part of the page it is on.
 
+import { markdown } from "./markdown";
 import {
   type Compose,
   type ComposeReady,
@@ -254,7 +255,7 @@ function cardContent(thread: HostThread | null, quote: string): HTMLElement[] {
       span("author", c.agent ?? "You"),
       span("time", c.unfinished ? "working…" : formatTime(c.createdAt)),
     );
-    comment.append(meta, div("body", c.body));
+    comment.append(meta, markdown("body", c.body));
     nodes.push(comment);
   }
   const agent = thread?.agent;
