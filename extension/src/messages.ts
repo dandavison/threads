@@ -87,10 +87,22 @@ export type HostRequest =
   | { type: "attach"; url: string; repo: string | null }
   /** Every web page in a conversation: answered with `{ pages: PageInConversation[] }`. */
   | { type: "pages" }
+  /** The agents listening to the conversation in `repo`: answered with `{ listeners }`. */
+  | { type: "listeners"; repo: string }
   /** The page's summary, if one was made from `blocks`: answered with `{ levels }`, or null. */
   | { type: "summary"; url: string; blocks: Block[]; repo: string | null }
   /** Have an agent summarize the page, which takes minutes: answered with `{ levels }`. */
   | { type: "summarize"; url: string; blocks: Block[]; repo: string | null };
+
+/**
+ * An agent running `delta tui threads listen` in the conversation's repo, which delivers the
+ * comments sent from the panel to it; with the tmux pane it runs in, if it is found.
+ */
+export type Listener = {
+  agent: string | null;
+  startedAt: string;
+  pane: { id: string; session: string; window: string } | null;
+};
 
 /** A block of a web page, for summarizing it: a heading, a paragraph, a list item and so on. */
 export type Block = { id: string; tag: string; text: string };

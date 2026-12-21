@@ -2,7 +2,7 @@
 // host (`threads native-host`, from this checkout) and delta, in a repo made for the test, with
 // the native host registered in the test's Chrome profile.
 
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { conversation, EXTENSION_ID } from "./host.ts";
@@ -53,6 +53,37 @@ try {
     !(await panel.textContent("#empty"))?.includes("Alt-click"),
     "the panel says how to comment in a tooltip, not in its text",
   );
+
+  // Which agent is listening to the conversation: the listening icon's tooltip says.
+  const listening = () => panel.getAttribute("#listening", "title");
+  await panel.waitForFunction(
+    () => document.getElementById("listening")?.title.startsWith("No agent is listening"),
+    undefined,
+    { timeout: 15000 },
+  );
+  check(true, "the listening icon says no agent is listening");
+  const listener = spawn(
+    "delta",
+    ["tui", "threads", "listen", "--workspace", "--agent", "watcher"],
+    {
+      cwd: repo,
+      stdio: "ignore",
+    },
+  );
+  await panel
+    .waitForFunction(
+      () => document.getElementById("listening")?.title.includes("watcher is listening"),
+      undefined,
+      { timeout: 15000 },
+    )
+    .catch(() => {});
+  check(
+    (await listening())?.includes("watcher is listening in conversation") === true &&
+      (await panel.$("#listening.on")) !== null,
+    `the listening icon says which agent is listening: ${await listening()}`,
+  );
+  listener.kill();
+  await new Promise((resolve) => listener.once("exit", resolve));
   /** Alt-click a part of the page, and write the thread's first comment in the panel. */
   const comment = async (part: string, body: string) => {
     await page.bringToFront();

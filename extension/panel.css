@@ -106,7 +106,8 @@ body {
   gap: 2px;
 }
 
-#tools button {
+#tools button,
+#listening {
   display: flex;
   padding: 3px;
   border: 0;
@@ -120,6 +121,12 @@ body {
   color: var(--fg);
 }
 
+/* An agent is listening to the conversation. */
+#listening.on {
+  color: var(--accent);
+}
+
+#listening[hidden],
 #tools button[hidden] {
   display: none;
 }

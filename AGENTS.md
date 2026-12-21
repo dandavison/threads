@@ -103,6 +103,12 @@ and remove what the code or a test now makes plain, or what no longer matters.
   (`browser.agent_state`): waiting for an agent to be given the comment, working (the card
   pulses), or silent after ten minutes without a sign of work. Nothing can tell an agent that
   stopped from one working without reporting progress.
+- The panel's listening icon is lit while an agent listens in the conversation's repo, and its
+  tooltip says which agent, in which tmux session, window and pane, since when (`listeners.py`).
+  It reads delta's listener records (`.git/delta/review/listeners/*.json`), which delta doesn't
+  publish as an interface: a record counts only while its listener holds its lock file, and only
+  on the repo's current branch. The pane is the one whose process is an ancestor of the listener's;
+  the record's own `session` field is often missing.
 
 ### The extension
 
@@ -213,9 +219,8 @@ with both adapters, to check that a prompt sent mid-turn, and cancel, work in ea
 Ideas discussed and not built, short of that:
 
 - Choosing the session for a page from the panel: the running sessions from `agent sessions`, with
-  delta's listener records (`.git/delta/review/listeners/*.json`: pid, agent, branch, session) in
-  each session's repo to show which are listening. Searching all of `~/src` for listener records
-  costs about 4 s of CPU; a record exists only while `listen` runs.
+  delta's listener records in each session's repo to show which are listening. Searching all of
+  `~/src` for listener records costs about 4 s of CPU.
 - `threads attach <url>`, for an agent to put a page into its conversation.
 - Stopping or redirecting an agent cooperatively: `threads progress` would print the person's new
   comments in the thread, and the skill would tell the agent to act on them. Sending Esc to the

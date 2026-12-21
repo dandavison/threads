@@ -12,6 +12,7 @@ import {
   type HostThread,
   type Level,
   type LinkReady,
+  type Listener,
   type PageInConversation,
   type Positions,
   type TakeCompose,
@@ -56,6 +57,14 @@ const CHEVRON = ["M6 9l6 6 6-6"];
 /** Lines of text getting shorter, and longer: the icons that step through a page's summary. */
 const SHORTER = ["M4 6h16", "M4 12h10", "M4 18h4"];
 const LONGER = ["M4 6h4", "M4 12h10", "M4 18h16"];
+/** A point with waves around it: an agent listening. */
+const LISTENING = [
+  "M12 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0",
+  "M7.8 16.2a6 6 0 0 1 0-8.4",
+  "M16.2 7.8a6 6 0 0 1 0 8.4",
+  "M4.9 19.1a10 10 0 0 1 0-14.2",
+  "M19.1 4.9a10 10 0 0 1 0 14.2",
+];
 
 function icon(paths: string[]): SVGSVGElement {
   const svg = document.createElementNS(SVG, "svg");
@@ -561,6 +570,36 @@ foldButton.addEventListener("click", () => {
   render();
 });
 
+// Which agents are listening to the conversation, in the listening icon's tooltip: the panel asks
+// as it polls, since an agent starts and stops listening at any time.
+
+const listeningIcon = document.getElementById("listening") as HTMLElement;
+listeningIcon.append(icon(LISTENING));
+
+async function refreshListeners(): Promise<void> {
+  const repo = conversation;
+  if (repo === null) {
+    listeningIcon.hidden = true;
+    return;
+  }
+  const { listeners } = await call<{ listeners: Listener[] }>({ type: "listeners", repo });
+  if (repo !== conversation) return;
+  const name = repo.split("/").at(-1) ?? repo;
+  listeningIcon.hidden = false;
+  listeningIcon.classList.toggle("on", listeners.length > 0);
+  listeningIcon.title =
+    listeners.length === 0
+      ? `No agent is listening in ${name}`
+      : listeners
+          .map((l) => {
+            const pane = l.pane
+              ? `, in tmux ${l.pane.session}:${l.pane.window} (${l.pane.id})`
+              : "";
+            return `${l.agent ?? "An agent"} is listening in ${name}${pane}, since ${formatTime(l.startedAt)}`;
+          })
+          .join("\n");
+}
+
 // A web page's summary: the shorter icon has an agent write one, if the page has none made from
 // its blocks as they are, and shows each level in turn, each about half as long as the one before;
 // the longer icon steps back to the page itself.
@@ -709,7 +748,9 @@ function tellOpen(tab: number): void {
 
 void (async () => {
   await attempt(takeTab);
+  void attempt(refreshListeners);
   setInterval(() => {
     if (polling) void attempt(refresh);
+    void attempt(refreshListeners);
   }, POLL_MS);
 })();

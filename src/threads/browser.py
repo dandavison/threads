@@ -15,7 +15,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, BinaryIO
 
-from threads import backend, files, summary
+from threads import backend, files, listeners, summary
 from threads.backend import Backend
 from threads.errors import ThreadsError, die
 from threads.native_messaging import read_message, write_message
@@ -150,6 +150,8 @@ class Host:
                 return self.attach(url, request.get("repo"))
             case {"type": "pages"}:
                 return {"pages": self.web_pages()}
+            case {"type": "listeners", "repo": str(repo)}:
+                return {"listeners": listeners.listening(Path(repo))}
             case {"type": "summary", "url": str(url), "blocks": list(blocks)}:
                 file = self.web_page_file(url, request.get("repo"), start=False)
                 return {"levels": file and summary.cached(file, blocks)}
