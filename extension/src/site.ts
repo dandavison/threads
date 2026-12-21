@@ -37,6 +37,24 @@ export function text(site: Site, element: Element): string {
     .trim();
 }
 
+/** The range of the first occurrence of `quote` in the text of `nodes`, if any. */
+export function findQuote(nodes: Text[], quote: string): Range | null {
+  const text = nodes.map((n) => n.data).join("");
+  const start = text.indexOf(quote);
+  if (start === -1) return null;
+  const range = document.createRange();
+  let offset = 0;
+  for (const node of nodes) {
+    const end = offset + node.data.length;
+    if (offset <= start && start < end) range.setStart(node, start - offset);
+    if (offset < start + quote.length && start + quote.length <= end) {
+      range.setEnd(node, start + quote.length - offset);
+    }
+    offset = end;
+  }
+  return range;
+}
+
 /**
  * Whether two texts, without their URLs, have at least 80% of their words in common: the text of
  * a part of the page, and the text the native host has for it from the pull, which GitHub renders

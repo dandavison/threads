@@ -137,10 +137,17 @@ async function takeCompose(): Promise<void> {
   setActive(DRAFT);
 }
 
+/** The words a thread is on: those its first comment starts by quoting, if it does. */
+function quoteOf(thread: HostThread): string | null {
+  return /^> (.+)/.exec(thread.comments[0]?.body ?? "")?.[1] ?? null;
+}
+
 function sendAnchors(): void {
   if (tabId === null) return;
-  const anchors = threads.flatMap((t) => (t.anchor ? [{ id: t.id, anchor: t.anchor }] : []));
-  if (draft) anchors.push({ id: DRAFT, anchor: draft.anchor });
+  const anchors = threads.flatMap((t) =>
+    t.anchor ? [{ id: t.id, anchor: t.anchor, quote: quoteOf(t) }] : [],
+  );
+  if (draft) anchors.push({ id: DRAFT, anchor: draft.anchor, quote: draft.quote });
   const key = JSON.stringify([anchors, active]);
   if (key === anchorsKey) return;
   anchorsKey = key;
@@ -161,7 +168,8 @@ async function submit(id: string, body: string): Promise<void> {
   if (id === DRAFT) {
     if (!draft) return;
     const before = new Set(threads.map((t) => t.id));
-    threads = await host({ type: "comment", url, anchor: draft.anchor, body });
+    const quoted = draft.quote ? `> ${draft.quote}\n\n${body}` : body;
+    threads = await host({ type: "comment", url, anchor: draft.anchor, body: quoted });
     draft = null;
     setActive(threads.find((t) => !before.has(t.id))?.id ?? null);
   } else {
@@ -180,7 +188,7 @@ function render(): void {
     thread: t,
     quote: t.lineText ?? "",
   }));
-  if (draft) items.push({ id: DRAFT, thread: null, quote: draft.text });
+  if (draft) items.push({ id: DRAFT, thread: null, quote: draft.quote ?? draft.text });
 
   for (const [id, card] of cards) {
     if (!items.some((i) => i.id === id)) {

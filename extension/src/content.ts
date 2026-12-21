@@ -4,7 +4,7 @@
 import { github } from "./github";
 import { type Anchor, DRAFT, type FromContent, type ToContent } from "./messages";
 import { notion } from "./notion";
-import { NOTION_HOSTS, type Site, text } from "./site";
+import { findQuote, NOTION_HOSTS, type Site, text } from "./site";
 
 /** The site of the page now: GitHub moves between pages without reloading. */
 function site(): Site | null {
@@ -18,7 +18,7 @@ function site(): Site | null {
   return null;
 }
 
-let anchors: { id: string; anchor: Anchor }[] = [];
+let anchors: { id: string; anchor: Anchor; quote: string | null }[] = [];
 let active: string | null = null;
 /** Each thread's part of the page, or null if it isn't on the page. */
 const parts = new Map<string, Element | null>();
@@ -36,30 +36,43 @@ function resolveAll(): void {
   report();
 }
 
-function ranges(element: Element): Range[] {
-  return (site()?.ownText(element) ?? []).map((n) => {
+/** The text of a part of the page to highlight: the words `quote`, if found, or all of it. */
+function ranges(element: Element, quote: string | null = null): Range[] {
+  const nodes = site()?.ownText(element) ?? [];
+  const quoted = quote ? findQuote(nodes, quote) : null;
+  if (quoted) return [quoted];
+  return nodes.map((n) => {
     const range = document.createRange();
     range.selectNodeContents(n);
     return range;
   });
 }
 
+function quoteOf(id: string): string | null {
+  return anchors.find((a) => a.id === id)?.quote ?? null;
+}
+
 function highlight(): void {
-  const others = [...parts].flatMap(([id, e]) => (id !== active && e ? ranges(e) : []));
+  const others = [...parts].flatMap(([id, e]) =>
+    id !== active && e ? ranges(e, quoteOf(id)) : [],
+  );
   const activePart = active ? parts.get(active) : null;
   CSS.highlights.set("threads", new Highlight(...others));
-  CSS.highlights.set("threads-active", new Highlight(...(activePart ? ranges(activePart) : [])));
+  CSS.highlights.set(
+    "threads-active",
+    new Highlight(...(active && activePart ? ranges(activePart, quoteOf(active)) : [])),
+  );
 }
 
 /**
  * The top of a part of the page in the viewport, or null if it isn't shown: hidden, or clipped out
  * of view by an element around it that hides what overflows it, as a folded comment is.
  */
-function topOf(element: Element): number | null {
+function topOf(element: Element, quote: string | null): number | null {
   const shown = site()?.shown(element);
   if (!shown) return null;
   const rect = (
-    shown === element ? (ranges(element)[0] ?? element) : shown
+    shown === element ? (ranges(element, quote)[0] ?? element) : shown
   ).getBoundingClientRect();
   let { top, bottom, left, right } = rect;
   for (let e = shown.parentElement; e && e !== document.documentElement; e = e.parentElement) {
@@ -80,7 +93,7 @@ function report(): void {
   const positions: Record<string, number | null> = {};
   for (const { id } of anchors) {
     const part = parts.get(id);
-    positions[id] = part ? topOf(part) : null;
+    positions[id] = part ? topOf(part, quoteOf(id)) : null;
   }
   send({
     type: "positions",
@@ -197,14 +210,27 @@ document.addEventListener(
 );
 document.addEventListener("keyup", (e) => e.key === "Alt" && hideOutline(), true);
 
-// Keep the page from moving the caret or selection, or following a link, on an alt-click.
+// Keep the page from moving the caret or selection, or following a link, on an alt-click. The
+// selection is taken here, before the click could change it.
+let selection: Range | null = null;
 document.addEventListener(
   "mousedown",
   (e) => {
-    if (e.altKey && partAt(e.target)) e.preventDefault();
+    if (!e.altKey || !partAt(e.target)) return;
+    const sel = getSelection();
+    selection = sel && !sel.isCollapsed && sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
+    e.preventDefault();
   },
   true,
 );
+
+/** The words selected in a part of the page, if the selection is within it. */
+function selectedIn(element: Element): string | null {
+  if (!selection) return null;
+  const within =
+    element.contains(selection.startContainer) && element.contains(selection.endContainer);
+  return within && selection.toString().trim() ? selection.toString() : null;
+}
 
 document.addEventListener(
   "click",
@@ -217,7 +243,9 @@ document.addEventListener(
       hideOutline();
       const s = site();
       const shown = s ? text(s, part.element) : "";
-      send({ type: "compose", url: location.href, anchor: part.anchor, text: shown });
+      const quote = selectedIn(part.element);
+      selection = null;
+      send({ type: "compose", url: location.href, anchor: part.anchor, text: shown, quote });
       return;
     }
     const thread = [...parts].find(([id, element]) => id !== DRAFT && element === part.element);

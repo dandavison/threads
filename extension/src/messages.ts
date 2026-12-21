@@ -8,7 +8,11 @@
 export type Anchor = Record<string, unknown>;
 
 /** A thread the person has started on a part of the page but not yet written the first comment of. */
-export type Compose = { url: string; anchor: Anchor; text: string };
+/**
+ * A thread the person has started on a part of the page but not yet written the first comment of:
+ * on the whole part, whose text is `text`, or on the words of it they selected, `quote`.
+ */
+export type Compose = { url: string; anchor: Anchor; text: string; quote: string | null };
 
 /**
  * Where each thread's part of the page is in the page's viewport, in the page's CSS pixels; null
@@ -33,7 +37,11 @@ export type FromContent =
  * scroll of the page by the wheel over the panel, answered with whether the page scrolled.
  */
 export type ToContent =
-  | { type: "anchors"; anchors: { id: string; anchor: Anchor }[]; active: string | null }
+  | {
+      type: "anchors";
+      anchors: { id: string; anchor: Anchor; quote: string | null }[];
+      active: string | null;
+    }
   | { type: "scroll"; deltaY: number };
 
 /** Sent by the side panel to the service worker; the response is a Compose or null. */

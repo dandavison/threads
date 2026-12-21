@@ -38,6 +38,8 @@ code or a test now makes plain, and anything that no longer matters.
   is on no part of the page, and the panel lists its thread as not shown. A Notion anchor is a
   block id. A GitHub anchor is a post, the index of a block in it, and the block's text, which
   must be similar to the pulled block's (`github/blocks.py`); GitHub's page has no line numbers.
+- A thread can be on selected words of a part: the panel starts its first comment with a quote of
+  them (`> words`), and the page highlights their first occurrence in the part.
 - The panel shows each thread's agent as delta says (`browser.agent_state`): waiting, working
   (the card pulses), or silent after ten minutes without a sign of work. Neither delta nor threads
   can tell an agent that stopped from one working without reporting progress.
