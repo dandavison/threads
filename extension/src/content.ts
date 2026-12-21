@@ -1,10 +1,12 @@
-// Alt-click a part of a Notion page or GitHub issue to start a thread on it. Highlights the text
-// of each part that has a thread, and tells the side panel where each is as the page scrolls.
+// Alt-click a part of a web page, or press Alt-i with it selected or under the pointer, to start a
+// thread on it. Highlights the text of each part that has a thread, and tells the side panel where
+// each is as the page scrolls.
 
 import { github } from "./github";
 import { type Anchor, DRAFT, type FromContent, type Place, type ToContent } from "./messages";
 import { notion } from "./notion";
 import { findQuote, NOTION_HOSTS, type Site, text } from "./site";
+import { contextOf, web } from "./web";
 
 /** The site of the page now: GitHub moves between pages without reloading. */
 function site(): Site | null {
@@ -15,7 +17,7 @@ function site(): Site | null {
   ) {
     return github;
   }
-  return null;
+  return location.protocol === "https:" || location.protocol === "http:" ? web : null;
 }
 
 let anchors: { id: string; anchor: Anchor; quote: string | null }[] = [];
@@ -165,7 +167,7 @@ new MutationObserver(() => {
   attributeFilter: ["style", "class", "hidden", "open"],
 });
 
-// Notion and GitHub move between pages without reloading.
+// Notion, GitHub and many other sites move between pages without reloading.
 setInterval(() => {
   if (location.href === href) return;
   href = location.href;
@@ -208,9 +210,13 @@ function partAt(target: EventTarget | null): { anchor: Anchor; element: Element 
   return target instanceof Element ? (site()?.partAt(target) ?? null) : null;
 }
 
+/** What is under the pointer, for Alt-i. */
+let pointed: EventTarget | null = null;
+
 document.addEventListener(
   "mousemove",
   (e) => {
+    pointed = e.target;
     const part = e.altKey ? partAt(e.target) : null;
     if (part) showOutline(part.element);
     else hideOutline();
@@ -241,6 +247,43 @@ function selectedIn(element: Element): string | null {
   return within && selection.toString().trim() ? selection.toString() : null;
 }
 
+/** Start a thread on a part of the page, about the words selected in it, if any. */
+function compose(part: { anchor: Anchor; element: Element }): void {
+  hideOutline();
+  const s = site();
+  const shown = s ? text(s, part.element) : "";
+  const quote = selectedIn(part.element);
+  selection = null;
+  // On a web page, the agent is told what the page shows there.
+  const anchor =
+    s === web ? { ...part.anchor, context: contextOf(part.element, quote) } : part.anchor;
+  send({ type: "compose", url: location.href, anchor, text: shown, quote });
+}
+
+// Alt-i, as `i` comments in delta tui: on the part the selection is in, or else the part under the
+// pointer. `code` is the key's place: on a Mac, Alt-i types a character.
+document.addEventListener(
+  "keydown",
+  (e) => {
+    if (!e.altKey || e.metaKey || e.ctrlKey || e.code !== "KeyI") return;
+    const sel = getSelection();
+    const selected = sel && !sel.isCollapsed && sel.rangeCount ? sel.getRangeAt(0) : null;
+    const container = selected?.commonAncestorContainer;
+    const target = selected
+      ? container instanceof Element
+        ? container
+        : (container?.parentElement ?? null)
+      : pointed;
+    const part = partAt(target);
+    if (!part) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    selection = selected?.cloneRange() ?? null;
+    compose(part);
+  },
+  true,
+);
+
 document.addEventListener(
   "click",
   (e) => {
@@ -249,12 +292,7 @@ document.addEventListener(
     if (e.altKey) {
       e.preventDefault();
       e.stopImmediatePropagation();
-      hideOutline();
-      const s = site();
-      const shown = s ? text(s, part.element) : "";
-      const quote = selectedIn(part.element);
-      selection = null;
-      send({ type: "compose", url: location.href, anchor: part.anchor, text: shown, quote });
+      compose(part);
       return;
     }
     const thread = [...parts].find(([id, element]) => id !== DRAFT && element === part.element);

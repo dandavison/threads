@@ -59,6 +59,13 @@ function connect(): chrome.runtime.Port {
   return p;
 }
 
+/**
+ * The repo of the conversation the panel is in: the repo of the threads of the page it last showed
+ * that has any, in this tab. A comment on a web page with no threads yet goes there, to the agent
+ * working in it.
+ */
+let conversation: string | null = null;
+
 async function host(request: HostRequest): Promise<HostThread[]> {
   port ??= connect();
   const id = nextId++;
@@ -67,6 +74,7 @@ async function host(request: HostRequest): Promise<HostThread[]> {
     port?.postMessage({ ...request, id });
   });
   if ("error" in response) throw new Error(response.error);
+  if (response.repos.length === 1) conversation = response.repos[0] ?? null;
   return response.threads;
 }
 
@@ -81,8 +89,14 @@ async function attempt(action: () => Promise<void>): Promise<void> {
   }
 }
 
-/** Whether threads works on the page at `u`: a Notion page or a GitHub issue. */
+/** Whether threads works on the page at `u`: any web page. */
 function isSupported(u: string): boolean {
+  const { protocol } = new URL(u);
+  return protocol === "https:" || protocol === "http:";
+}
+
+/** Whether the page at `u` is one threads pulls, a Notion page or a GitHub issue. */
+function isPulled(u: string): boolean {
   const { hostname, pathname } = new URL(u);
   return (
     NOTION_HOSTS.includes(hostname) ||
@@ -90,11 +104,27 @@ function isSupported(u: string): boolean {
   );
 }
 
-/** Whether two URLs are of the same page, which Notion's query and fragment don't change. */
+/** What the panel says when the page has no threads. */
+function emptyText(): string {
+  if (!url || !isSupported(url)) return "threads works on web pages";
+  if (isPulled(url)) return "Alt-click or Alt-i the page to comment";
+  if (conversation === null) {
+    return "Comment on a pulled page in this tab first, to choose the agent you talk to";
+  }
+  return `Alt-click or Alt-i the page to talk to the agent in ${conversation.split("/").at(-1)}`;
+}
+
+/**
+ * Whether two URLs are of the same page. A fragment never changes the page; Notion's and GitHub's
+ * queries don't either, but other sites' do, as Hacker News's `item?id=`.
+ */
 function samePage(a: string | null, b: string | null): boolean {
   if (a === null || b === null) return a === b;
   const [x, y] = [new URL(a), new URL(b)];
-  return x.origin === y.origin && x.pathname === y.pathname;
+  const query = isPulled(a) ? "" : x.search;
+  return (
+    x.origin === y.origin && x.pathname === y.pathname && query === (isPulled(a) ? "" : y.search)
+  );
 }
 
 /** Take the tab the panel was opened on: the active tab when it opens. */
@@ -174,7 +204,13 @@ async function submit(id: string, body: string): Promise<void> {
     if (!draft) return;
     const before = new Set(threads.map((t) => t.id));
     const quoted = draft.quote ? `> ${draft.quote}\n\n${body}` : body;
-    threads = await host({ type: "comment", url, anchor: draft.anchor, body: quoted });
+    threads = await host({
+      type: "comment",
+      url,
+      anchor: draft.anchor,
+      body: quoted,
+      repo: conversation,
+    });
     draft = null;
     setActive(threads.find((t) => !before.has(t.id))?.id ?? null);
   } else {
@@ -212,10 +248,7 @@ function render(): void {
     card.el.classList.toggle("pulsing", item.thread?.agent?.state === "working");
     card.input.hidden = item.id !== active;
   }
-  empty.textContent =
-    url && isSupported(url)
-      ? "Alt-click the page to comment"
-      : "threads works on Notion pages and GitHub issues";
+  empty.textContent = emptyText();
   empty.hidden = items.length > 0;
   layout();
 }

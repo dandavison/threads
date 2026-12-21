@@ -3,7 +3,8 @@
 `threads` pulls a Notion page or GitHub issue to a Markdown file in a git repository, and pushes
 edits back. The owner reviews the files in delta tui. A Chrome extension (`extension/`) shows the
 file's delta threads beside the parts of the page they came from, and starts and answers them
-there. Each kind of page is a backend (`src/threads/backend.py`; `notion/`, `github/`). It is for
+there, on those pages and on any other web page. Each kind of page is a backend
+(`src/threads/backend.py`; `notion/`, `github/`, `ctx.py`, `web.py`). It is for
 the owner alone; there are no other users and no backwards compatibility to keep.
 
 This project is brainstorming by prototyping. Code that exists is not a reason to keep a design:
@@ -68,6 +69,15 @@ code or a test now makes plain, and anything that no longer matters.
   in one file per post, found by its frontmatter `link`; the file as last committed stands for
   the pull. threads never pulls or pushes ctx's files. A page both pulled with threads and fetched
   by ctx, or a post in two context repos, is refused: the native host can show one set of files.
+- Any other web page (`web.py`, `extension/src/web.ts`) is not pulled: the native host keeps a
+  file for it, `pages/<host>/<path>.md`, in the repo of the conversation the side panel is in (the
+  repo of the last page in that tab that had threads, which the panel remembers while open). The
+  file records each part commented on: its text with the text around it and a CSS selector, which
+  must pick out one place on the page, and what the page showed there, for the agent. The thread is
+  on the line quoting the part. This restores what domio (`~/src/domio`, the first prototype) did
+  before threads moved onto delta.
+- Alt-i does what Alt-click does, on the selection's part or the part under the pointer, as `i`
+  comments in delta tui.
 - Agents answer browser comments with the delta skill: `delta tui threads listen --workspace` in
   the repo of the pulled file.
 - The owner skips browser tests for now: chrome-etc's Playwright tests are thought to be broken.

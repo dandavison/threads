@@ -59,7 +59,11 @@ export const DRAFT = "draft";
 /** Requests to the native host. Each is answered with the page's threads, or an error. */
 export type HostRequest =
   | { type: "threads"; url: string }
-  | { type: "comment"; url: string; anchor: Anchor; body: string }
+  /**
+   * `repo` is the repo of the conversation the side panel is in, in which a web page with no
+   * threads yet gets its file.
+   */
+  | { type: "comment"; url: string; anchor: Anchor; body: string; repo: string | null }
   | { type: "reply"; url: string; threadId: string; body: string };
 
 export type HostComment = {
@@ -95,4 +99,6 @@ export type HostThread = {
   comments: HostComment[];
 };
 
-export type HostResponse = { files: string[]; threads: HostThread[] } | { error: string };
+/** `repos` is the repo, or repos, the page's files are in: the conversation's. */
+export type HostResponse =
+  { files: string[]; repos: string[]; threads: HostThread[] } | { error: string };
