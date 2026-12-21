@@ -25,7 +25,7 @@ icons:
 # half a minute.
 test-extension: extension
 	uv sync -q
-	cd extension && for t in test/comment-box.ts test/conversation.ts; do \
+	cd extension && for t in test/comment-box.ts test/conversation.ts test/summary.ts; do \
 		node --experimental-strip-types --no-warnings $$t || exit 1; \
 	done
 

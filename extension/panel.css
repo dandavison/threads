@@ -82,6 +82,10 @@ body {
     animation: none;
     border-color: var(--pulse);
   }
+
+  #shorter.busy {
+    animation: none;
+  }
 }
 
 .card.page-folded::after {
@@ -93,11 +97,16 @@ body {
   font-style: italic;
 }
 
-#fold {
+#tools {
   position: fixed;
   top: 4px;
   right: 8px;
   z-index: 2;
+  display: flex;
+  gap: 2px;
+}
+
+#tools button {
   display: flex;
   padding: 3px;
   border: 0;
@@ -107,8 +116,29 @@ body {
   cursor: pointer;
 }
 
-#fold:hover {
+#tools button:hover:not(:disabled) {
   color: var(--fg);
+}
+
+#tools button[hidden] {
+  display: none;
+}
+
+#tools button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* An agent is writing the page's summary. */
+#shorter.busy {
+  color: var(--pulse);
+  animation: busy 2s ease-in-out infinite;
+}
+
+@keyframes busy {
+  50% {
+    opacity: 0.4;
+  }
 }
 
 .status {

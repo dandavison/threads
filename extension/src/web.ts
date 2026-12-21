@@ -11,11 +11,24 @@ const CONTEXT = 32;
 const MAX_HTML = 2000;
 const SKIP = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE"]);
 
+/** Marks what a summary adds to the page (src/summary.ts), which is not part of the page. */
+export const ADDED = "data-threads-summary";
+/** Marks a block of the page that a summary hides; content.css hides it. */
+export const HIDDEN = "data-threads-hidden";
+/** What a summary shows in place of each block it hides, if anything. */
+export const standIns = new Map<Element, Element>();
+
+/** Whether a text node is the page's text: not a script's or style's, nor a summary's. */
+export function isPageText(n: Text): boolean {
+  const parent = n.parentElement;
+  return !SKIP.has(parent?.tagName ?? "") && !parent?.closest(`[${ADDED}]`);
+}
+
 /** The page's text, as the text nodes it is made of, with where each starts in it. */
 type PageText = { text: string; nodes: Text[]; starts: number[] };
 
 function pageText(): PageText {
-  const nodes = textNodes(document.body, (n) => !SKIP.has(n.parentElement?.tagName ?? ""));
+  const nodes = textNodes(document.body, isPageText);
   const starts: number[] = [];
   let text = "";
   for (const n of nodes) {
@@ -101,6 +114,8 @@ function imagesAt(src: string): HTMLImageElement[] {
 
 export const web: Site = {
   partAt(target) {
+    // A summary's text has no place in the page's file to put a thread on.
+    if (target.closest(`[${ADDED}]`)) return null;
     // An image is a part by itself: it has no text to be found by.
     if (target instanceof HTMLImageElement && target.src) {
       return { element: target, anchor: { image: target.src, selector: cssPath(target) } };
@@ -132,11 +147,14 @@ export const web: Site = {
   },
 
   ownText(element) {
-    return textNodes(element, (n) => !SKIP.has(n.parentElement?.tagName ?? ""));
+    return textNodes(element, isPageText);
   },
 
   shown(element) {
-    return element.checkVisibility() ? element : null;
+    // A part a summary hides is beside what the summary shows in its place.
+    const hidden = element.closest(`[${HIDDEN}]`);
+    const shown = hidden ? standIns.get(hidden) : element;
+    return shown?.checkVisibility() ? shown : null;
   },
 };
 

@@ -53,7 +53,14 @@ export type ToContent =
       anchors: { id: string; anchor: Anchor; quote: string | null }[];
       active: string | null;
     }
-  | { type: "scroll"; deltaY: number };
+  | { type: "scroll"; deltaY: number }
+  /** Answered with the page's blocks, as `Block[]`, or `{ error }`. */
+  | { type: "blocks" }
+  /**
+   * Show level `level` of the summary made from `blocks`, or the page itself for 0: answered with
+   * `{}` or `{ error }`.
+   */
+  | { type: "summary"; blocks: Block[]; levels: Level[]; level: number };
 
 /** Sent by the side panel to the service worker; the response is a Compose or null. */
 export type TakeCompose = { type: "takeCompose"; tabId: number };
@@ -82,7 +89,26 @@ export type HostRequest =
   /** Add a link to the conversation in `repo`, so that its page finds it from anywhere. */
   | { type: "attach"; url: string; repo: string | null }
   /** Every web page in a conversation: answered with `{ pages: PageInConversation[] }`. */
-  | { type: "pages" };
+  | { type: "pages" }
+  /** The page's summary, if one was made from `blocks`: answered with `{ levels }`, or null. */
+  | { type: "summary"; url: string; blocks: Block[]; repo: string | null }
+  /** Have an agent summarize the page, which takes minutes: answered with `{ levels }`. */
+  | { type: "summarize"; url: string; blocks: Block[]; repo: string | null };
+
+/** A block of a web page, for summarizing it: a heading, a paragraph, a list item and so on. */
+export type Block = { id: string; tag: string; text: string };
+
+/** A section of a level of bullets: under a heading of the page, or one the agent wrote. */
+export type Section = {
+  heading: string | { text: string; before: string };
+  bullets: { text: string; blocks: string[] }[];
+};
+
+/**
+ * A level of a page's summary (src/threads/summary.md): prose, as new text for some blocks, or
+ * null to drop them; or sections of bullets, which the page shows instead of its blocks.
+ */
+export type Level = { prose: Record<string, string | null> } | { sections: Section[] };
 
 /** A web page in a conversation: its URL without the fragment, its repo, and its threads. */
 export type PageInConversation = { url: string; repo: string; threads: number };

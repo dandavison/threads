@@ -2,6 +2,7 @@
 
 import { markdown, markdownLine } from "./markdown";
 import {
+  type Block,
   type Compose,
   type ComposeReady,
   DRAFT,
@@ -9,6 +10,7 @@ import {
   type HostRequest,
   type HostResponse,
   type HostThread,
+  type Level,
   type LinkReady,
   type PageInConversation,
   type Positions,
@@ -51,6 +53,9 @@ function toggleCollapsed(id: string): void {
 const SVG = "http://www.w3.org/2000/svg";
 /** A chevron: down when a card is open, right when folded; also the icon that folds every card. */
 const CHEVRON = ["M6 9l6 6 6-6"];
+/** Lines of text getting shorter, and longer: the icons that step through a page's summary. */
+const SHORTER = ["M4 6h16", "M4 12h10", "M4 18h4"];
+const LONGER = ["M4 6h4", "M4 12h10", "M4 18h16"];
 
 function icon(paths: string[]): SVGSVGElement {
   const svg = document.createElementNS(SVG, "svg");
@@ -203,6 +208,9 @@ async function takeTab(): Promise<void> {
 
 function setUrl(next: string | null): void {
   url = next;
+  summary = null;
+  level = 0;
+  renderSummaryTools();
   threads = [];
   draft = null;
   active = null;
@@ -546,6 +554,84 @@ foldButton.addEventListener("click", () => {
   render();
 });
 
+// A web page's summary: the shorter icon has an agent write one, if the page has none made from
+// its blocks as they are, and shows each level in turn, each about half as long as the one before;
+// the longer icon steps back to the page itself.
+
+const shorterButton = document.getElementById("shorter") as HTMLButtonElement;
+const longerButton = document.getElementById("longer") as HTMLButtonElement;
+shorterButton.append(icon(SHORTER));
+longerButton.append(icon(LONGER));
+
+/** The page's summary, once it has one, and the blocks it was made from. */
+let summary: { blocks: Block[]; levels: Level[] } | null = null;
+/** The level the page shows: 0 for the page itself. */
+let level = 0;
+let summarizing = false;
+
+function renderSummaryTools(): void {
+  const on = url !== null && isSupported(url) && !isPulled(url);
+  shorterButton.hidden = longerButton.hidden = !on;
+  shorterButton.classList.toggle("busy", summarizing);
+  shorterButton.disabled = summarizing || (summary !== null && level >= summary.levels.length);
+  longerButton.disabled = summarizing || level === 0;
+}
+
+/** Ask the page's content script, which answers with `{ error }` if it can't. */
+async function tell<T>(message: ToContent): Promise<T> {
+  if (tabId === null) throw new Error("The panel has no tab");
+  const response = (await chrome.tabs.sendMessage(tabId, message)) as T | { error: string };
+  if (response && typeof response === "object" && "error" in response) {
+    throw new Error(response.error);
+  }
+  return response as T;
+}
+
+async function summarize(): Promise<{ blocks: Block[]; levels: Level[] }> {
+  const page = url;
+  if (page === null) throw new Error("The panel has no page");
+  const blocks = await tell<Block[]>({ type: "blocks" });
+  const request = { url: page, blocks, repo: conversation };
+  let { levels } = await call<{ levels: Level[] | null }>({ type: "summary", ...request });
+  if (levels === null) {
+    summarizing = true;
+    renderSummaryTools();
+    try {
+      ({ levels } = await call<{ levels: Level[] }>({ type: "summarize", ...request }));
+    } finally {
+      summarizing = false;
+    }
+  }
+  if (url !== page || levels === null) throw new Error("The page changed while it was summarized");
+  return { blocks, levels };
+}
+
+async function showLevel(next: number): Promise<void> {
+  if (!summary) return;
+  await tell({ type: "summary", blocks: summary.blocks, levels: summary.levels, level: next });
+  level = next;
+}
+
+shorterButton.addEventListener("click", () =>
+  attempt(async () => {
+    try {
+      summary ??= await summarize();
+      if (level < summary.levels.length) await showLevel(level + 1);
+    } finally {
+      renderSummaryTools();
+    }
+  }),
+);
+longerButton.addEventListener("click", () =>
+  attempt(async () => {
+    try {
+      if (level > 0) await showLevel(level - 1);
+    } finally {
+      renderSummaryTools();
+    }
+  }),
+);
+
 chrome.runtime.onMessage.addListener((message: FromContent | ComposeReady | LinkReady, sender) => {
   if (message.type === "composeReady") {
     if (message.tabId === tabId) void attempt(takeCompose);
@@ -561,7 +647,11 @@ chrome.runtime.onMessage.addListener((message: FromContent | ComposeReady | Link
       if (!samePage(message.url, url)) {
         setUrl(message.url);
       } else {
-        // The page was reloaded: its links have no marks.
+        // The page was reloaded: its links have no marks, and it shows no summary; it may have
+        // changed since it was summarized.
+        summary = null;
+        level = 0;
+        renderSummaryTools();
         anchorsKey = "";
         void attempt(refresh);
         void attempt(markLinks);

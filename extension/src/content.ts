@@ -13,6 +13,7 @@ import {
 } from "./messages";
 import { notion } from "./notion";
 import { findQuote, NOTION_HOSTS, type Site, text } from "./site";
+import { blocks, show } from "./summary";
 import { contextOf, web } from "./web";
 
 /** The site of the page now: GitHub moves between pages without reloading. */
@@ -139,6 +140,23 @@ chrome.runtime.onMessage.addListener((message: ToContent, _sender, sendResponse)
     anchors = message.anchors;
     active = message.active;
     resolveAll();
+  } else if (message.type === "blocks" || message.type === "summary") {
+    if (site() !== web) {
+      sendResponse({
+        error: "threads summarizes web pages other than Notion pages and GitHub issues",
+      });
+      return;
+    }
+    try {
+      if (message.type === "blocks") {
+        sendResponse(blocks());
+      } else {
+        show(message.blocks, message.levels, message.level);
+        sendResponse({});
+      }
+    } catch (e) {
+      sendResponse({ error: e instanceof Error ? e.message : String(e) });
+    }
   } else if (message.type === "scroll") {
     const element = scroller();
     const before = element.scrollTop;

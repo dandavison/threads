@@ -4,8 +4,8 @@
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { conversation, EXTENSION_ID } from "./host.ts";
 import { check, finish, launch } from "./launch.ts";
 
 const URL = "https://example.com/article";
@@ -20,53 +20,11 @@ const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
   "base64",
 );
-const EXTENSION_ID = "bpcaiabcecflebnbbdadomljopcbemnd";
-const CHECKOUT = path.join(import.meta.dirname, "..", "..");
-
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "threads-test-"));
-const repo = path.join(tmp, "src", "conversation");
-const git = (...args: string[]) =>
-  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: repo });
-const delta = (args: string[], input = "") =>
-  execFileSync("delta", ["tui", "threads", ...args, "--workspace"], {
-    cwd: repo,
-    input,
-  }).toString();
 
 // The conversation's repo, with the page's file, as the right-click menu's "Add this link" makes it.
-fs.mkdirSync(path.join(repo, "pages", "example.com"), { recursive: true });
-fs.writeFileSync(
-  path.join(repo, "pages", "example.com", "article.md"),
-  `---\npage-url: ${URL}\n---\n\n# An article\n`,
-);
-git("init", "-q");
-git("add", "-A");
-git("commit", "-qm", "Start the conversation");
-
-// The native host, found in the test's profile, searching only the test's directory.
-const profile = path.join(tmp, "profile");
-const host = path.join(tmp, "native-host");
-fs.writeFileSync(
-  host,
-  [
-    "#!/bin/sh",
-    `export THREADS_SEARCH_ROOT='${path.join(tmp, "src")}'`,
-    `export PATH='${process.env.PATH}'`,
-    `exec '${path.join(CHECKOUT, ".venv", "bin", "python")}' -m threads.cli native-host "$@"`,
-  ].join("\n"),
-);
-fs.chmodSync(host, 0o755);
-fs.mkdirSync(path.join(profile, "NativeMessagingHosts"), { recursive: true });
-fs.writeFileSync(
-  path.join(profile, "NativeMessagingHosts", "threads.json"),
-  JSON.stringify({
-    name: "threads",
-    description: "threads, for the extension's tests",
-    path: host,
-    type: "stdio",
-    allowed_origins: [`chrome-extension://${EXTENSION_ID}/`],
-  }),
-);
+const { tmp, repo, profile, delta } = conversation({
+  "pages/example.com/article.md": `---\npage-url: ${URL}\n---\n\n# An article\n`,
+});
 
 const context = await launch(profile);
 try {

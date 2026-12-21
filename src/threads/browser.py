@@ -10,11 +10,12 @@ since the pull came from no part of the page, so its thread is on none.
 import json
 import os
 import subprocess
+import threading
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, BinaryIO
 
-from threads import backend, files
+from threads import backend, files, summary
 from threads.backend import Backend
 from threads.errors import ThreadsError, die
 from threads.native_messaging import read_message, write_message
@@ -149,6 +150,13 @@ class Host:
                 return self.attach(url, request.get("repo"))
             case {"type": "pages"}:
                 return {"pages": self.web_pages()}
+            case {"type": "summary", "url": str(url), "blocks": list(blocks)}:
+                file = self.web_page_file(url, request.get("repo"), start=False)
+                return {"levels": file and summary.cached(file, blocks)}
+            case {"type": "summarize", "url": str(url), "blocks": list(blocks)}:
+                file = self.web_page_file(url, request.get("repo"), start=True)
+                assert file is not None
+                return {"levels": summary.summarize(file, url, blocks)}
             case _:
                 die(f"Invalid request: {request!r}")
 
@@ -221,6 +229,20 @@ class Host:
                 f"This page is already in the conversation in {', '.join(map(str, roots))}"
             )
         return self.threads(b, page_files)
+
+    def web_page_file(self, url: str, repo: object, start: bool) -> Path | None:
+        """The file of a web page, which `start` starts in the conversation's repo
+        if it has none."""
+        b, page_files = self.page(url)
+        if not isinstance(b, WebPageBackend):
+            die(
+                "threads summarizes web pages other than Notion pages and GitHub issues"
+            )
+        if not page_files:
+            if not start:
+                return None
+            b, page_files = self.start_page(b, url, {}, repo)
+        return page_files[0]
 
     def start_page(
         self, b: Backend, url: str, anchor: dict[str, Any], repo: object
@@ -333,12 +355,23 @@ class Host:
 
 def serve(host: Host, stdin: BinaryIO, stdout: BinaryIO) -> None:
     """Answer each message until the extension disconnects. A response carries
-    its request's `id`."""
-    while (request := read_message(stdin)) is not None:
+    its request's `id`. A summary takes an agent minutes to write, so it is
+    answered when it is done, while the other requests are answered meanwhile; if
+    the extension disconnects first, the summary is lost."""
+    writing = threading.Lock()
+
+    def answer(request: object) -> None:
         try:
             response = host.handle(request)
         except ThreadsError as e:
             response = {"error": str(e)}
         if isinstance(request, dict) and "id" in request:
             response = {**response, "id": request["id"]}
-        write_message(stdout, response)
+        with writing:
+            write_message(stdout, response)
+
+    while (request := read_message(stdin)) is not None:
+        if isinstance(request, dict) and request.get("type") == "summarize":
+            threading.Thread(target=answer, args=(request,), daemon=True).start()
+        else:
+            answer(request)

@@ -5,3 +5,8 @@
 ::highlight(threads-active) {
   background-color: rgb(234 179 8 / 0.45);
 }
+
+/* A block of the page that a summary hides (src/summary.ts). */
+[data-threads-hidden] {
+  display: none !important;
+}

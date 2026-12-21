@@ -128,6 +128,27 @@ and remove what the code or a test now makes plain, or what no longer matters.
 - The native host is `threads native-host` (`src/threads/browser.py`), which Chrome starts while
   the panel is open, over native messaging.
 
+### Summaries of a web page
+
+- On a web page (not a pulled Notion page or GitHub issue), the panel's shorter icon shows a
+  summary of the page in levels, each about half as long as the one before: prose, then bullets
+  under section headings, then the headings alone. The longer icon steps back to the page.
+- The content script lists the page's blocks: the innermost headings, paragraphs, list items and
+  so on that have text, in the page's one `main` or `article`, or else its body (`summary.ts`).
+- The native host starts an agent for the request alone, without tools: the owner's
+  `agent run`, with model `THREADS_SUMMARY_MODEL` (default `sonnet`), in the conversation's repo.
+  The prompt is the skill `src/threads/summary.md`, the repo's `ctx render --dirty` if it is a
+  context repo, and the blocks. `summary.py` checks the answer (known blocks, each level 30–70% of
+  the one before, the last only headings) and tells the agent what was wrong, up to three times.
+  It took 14 s for a short page with `sonnet`. delta is not involved.
+- The summary is kept beside the page's file (`<page>.summary.json`) with the blocks it was made
+  from, and is shown only while the page has exactly those blocks.
+- A level hides blocks (`data-threads-hidden`) and adds shallow copies of the page's own elements
+  (`data-threads-summary`), so that the page's styles apply; nothing of the page is removed, and
+  showing the page again removes only what was added. A thread on a hidden block is beside what
+  stands in for it. A summary's text can't be commented on.
+- If the panel closes while an agent writes a summary, the summary is lost.
+
 ## Where this is going
 
 The owner's vision: use an agent to build a session with valuable context (with ctx, which renders
