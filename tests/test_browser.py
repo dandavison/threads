@@ -114,7 +114,7 @@ def test_the_pulled_file_is_found_by_the_page_id_in_its_url(tmp_path: Path) -> N
 
     plain = doc.page_id.replace("-", "")
     url = f"https://www.notion.so/workspace/Some-Title-{plain}?pvs=4#abc"
-    assert find_pulled_file(url, tmp_path)[1] == file
+    assert find_pulled_file(url, tmp_path)[1] == [file]
 
 
 def test_no_pulled_file_is_refused(tmp_path: Path) -> None:

@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from threads import lines
-from threads.backend import Anchor
+from threads.backend import Anchor, one_file
 from threads.errors import die
 from threads.notion import comments, sync
 from threads.notion.api import Session, load_tree, page_id_of, page_url
@@ -17,7 +17,7 @@ HOSTS = ("www.notion.so", "notion.so", "app.notion.com", "www.notion.com", "noti
 
 
 class NotionBackend:
-    url_key = "notion-url"
+    how = "pulled with threads"
 
     def __init__(self, profile: str | None) -> None:
         # The Chrome profile logged into Notion.
@@ -28,6 +28,18 @@ class NotionBackend:
 
     def page_key(self, url: str) -> str:
         return page_id_of(url)
+
+    def pulled_url(self, frontmatter: dict[str, str]) -> str | None:
+        return frontmatter.get("notion-url")
+
+    def search_pattern(self, url: str) -> str:
+        return "^notion-url:.*" + "-?".join(page_id_of(url).split("-"))
+
+    def check_page_files(self, files: list[Path]) -> None:
+        one_file(files)
+
+    def file_for_anchor(self, files: list[Path], anchor: Anchor) -> Path:
+        return files[0]
 
     def session(self) -> Session:
         return Session.from_chrome(self.profile)

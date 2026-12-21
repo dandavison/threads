@@ -4,12 +4,13 @@ pulled to one file, and edits to them pushed back."""
 import dataclasses
 import difflib
 import json
+import re
 import sys
 from collections.abc import Callable
 from pathlib import Path
 
 from threads import files, lines
-from threads.backend import Anchor
+from threads.backend import Anchor, one_file
 from threads.errors import die
 from threads.github.api import Gh, GitHub, Issue, IssueRef, Post, issue_ref
 from threads.github.blocks import blocks, similar
@@ -26,7 +27,7 @@ def ask(question: str) -> bool:
 
 
 class GitHubBackend:
-    url_key = "github-url"
+    how = "pulled with threads"
 
     def __init__(
         self, github: GitHub | None = None, confirm: Callable[[str], bool] = ask
@@ -39,6 +40,18 @@ class GitHubBackend:
 
     def page_key(self, url: str) -> str:
         return self.ref(url).key
+
+    def pulled_url(self, frontmatter: dict[str, str]) -> str | None:
+        return frontmatter.get("github-url")
+
+    def search_pattern(self, url: str) -> str:
+        return search_pattern("github-url", self.ref(url))
+
+    def check_page_files(self, files: list[Path]) -> None:
+        one_file(files)
+
+    def file_for_anchor(self, files: list[Path], anchor: Anchor) -> Path:
+        return files[0]
 
     def ref(self, url: str) -> IssueRef:
         ref = issue_ref(url)
@@ -183,6 +196,13 @@ class GitHubBackend:
                     if block.start <= i - start < block.end:
                         return {"post": post.id, "index": index, "text": block.text}
         return None
+
+
+def search_pattern(key: str, ref: IssueRef) -> str:
+    """A frontmatter line `key: <url>` with the issue's URL, in any case, with or
+    without a fragment."""
+    path = re.escape(f"github.com/{ref.owner}/{ref.repo}/issues/{ref.number}")
+    return f"(?i)^{key}:\\s*https://{path}(#|\\s|$)"
 
 
 def changed_on_github(what: str) -> str:

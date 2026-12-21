@@ -92,4 +92,4 @@ export type HostThread = {
   comments: HostComment[];
 };
 
-export type HostResponse = { file: string; threads: HostThread[] } | { error: string };
+export type HostResponse = { files: string[]; threads: HostThread[] } | { error: string };

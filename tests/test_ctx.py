@@ -7,11 +7,11 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from threads.ctx import CtxGitHubBackend
 
 from tests.test_browser import commit_all, delta, git_repo
 from threads import backend
 from threads.browser import Host
+from threads.ctx import CtxGitHubBackend
 from threads.errors import ThreadsError
 
 URL = "https://github.com/acme/log/issues/7"

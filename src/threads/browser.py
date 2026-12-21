@@ -53,88 +53,144 @@ def agent_state(work: dict[str, Any] | None, now: datetime) -> dict[str, Any] | 
             die(f"delta says an agent is doing something unknown: {work!r}")
 
 
-def find_pulled_file(url: str, root: Path) -> tuple[Backend, Path]:
-    """The page's backend, and the file under `root` that the page was pulled to."""
-    b = backend.for_url(url)
-    page = b.page_key(url)
+def find_pulled_file(url: str, root: Path) -> tuple[Backend, list[Path]]:
+    """The page's backend, and the files under `root` it was pulled to: one, or one
+    per post for a GitHub issue in a context repo."""
+    owners = [b for b in backend.backends(None) if b.owns(url)]
+    if not owners:
+        die("threads works on Notion pages and GitHub issues")
     found = subprocess.run(
-        ["rg", "--files-with-matches", "--glob", "*.md", f"^{b.url_key}:", str(root)],
+        [
+            "rg",
+            "--files-with-matches",
+            "--glob",
+            "*.md",
+            *(arg for b in owners for arg in ("-e", b.search_pattern(url))),
+            str(root),
+        ],
         capture_output=True,
         text=True,
         check=False,
     )
     if found.returncode not in (0, 1):
         die(f"Couldn't search {root} for pulled files: {found.stderr.strip()}")
-    pulled = sorted(
-        Path(path)
-        for path in found.stdout.splitlines()
-        if (pulled_url := files.frontmatter(Path(path)).get(b.url_key))
-        and b.page_key(pulled_url) == page
-    )
+    pulled: dict[int, list[Path]] = {}
+    for path in sorted(Path(p) for p in found.stdout.splitlines()):
+        frontmatter = files.frontmatter(path)
+        for n, b in enumerate(owners):
+            pulled_url = b.pulled_url(frontmatter)
+            if pulled_url and b.page_key(pulled_url) == b.page_key(url):
+                pulled.setdefault(n, []).append(path)
+                break
     if not pulled:
         die(
             f"No file under {root} was pulled from this page: `threads pull {url} <file>`"
         )
     if len(pulled) > 1:
-        die(
-            f"{len(pulled)} files under {root} were pulled from this page: "
-            f"{', '.join(map(str, pulled))}. Delete all but one."
+        both = ", and ".join(
+            f"{owners[n].how} to {', '.join(map(str, group))}"
+            for n, group in pulled.items()
         )
-    return b, pulled[0]
+        die(
+            f"This page was {both}. Delete one or the other: threads can show the "
+            "threads of only one"
+        )
+    [(n, page_files)] = pulled.items()
+    owners[n].check_page_files(page_files)
+    return owners[n], page_files
 
 
 class Host:
     def __init__(self, search_root: Path) -> None:
         self.search_root = search_root
-        # Each page's backend and pulled file, found while the side panel is open.
-        self.pulled: dict[tuple[str, str], tuple[Backend, Path]] = {}
+        # Each page's backend and files, found while the side panel is open: finding
+        # them takes a second. A post that ctx fetches while the panel is open is
+        # found when the panel opens again, or when a comment on it is not.
+        self.pulled: dict[str, tuple[Backend, list[Path]]] = {}
 
     def handle(self, request: object) -> dict[str, Any]:
         match request:
             case {"type": "threads", "url": str(url)}:
-                return self.threads(*self.file(url))
+                return self.threads(*self.page(url))
             case {
                 "type": "comment",
                 "url": str(url),
                 "anchor": dict(anchor),
                 "body": str(body),
             }:
-                b, file = self.file(url)
+                b, page_files = self.page(url)
+                try:
+                    file = b.file_for_anchor(page_files, anchor)
+                except ThreadsError:
+                    b, page_files = self.page(url, again=True)
+                    file = b.file_for_anchor(page_files, anchor)
                 line = b.line_of_anchor(file, anchor)
                 path = self.relative(file)
                 self.delta(file, ["comment", "--path", path, "--line", str(line)], body)
-                return self.threads(b, file)
+                return self.threads(b, page_files)
             case {
                 "type": "reply",
                 "url": str(url),
                 "threadId": str(thread_id),
                 "body": str(body),
             }:
-                b, file = self.file(url)
+                b, page_files = self.page(url)
+                file = self.file_of_thread(page_files, thread_id)
                 self.delta(file, ["reply", thread_id], body)
-                return self.threads(b, file)
+                return self.threads(b, page_files)
             case _:
                 die(f"Invalid request: {request!r}")
 
-    def file(self, url: str) -> tuple[Backend, Path]:
-        b = backend.for_url(url)
-        key = (b.url_key, b.page_key(url))
+    def page(self, url: str, again: bool = False) -> tuple[Backend, list[Path]]:
+        key = self.page_key(url)
         cached = self.pulled.get(key)
-        if cached is None or not self.still_pulled_from(*cached, key[1]):
+        if again or cached is None or not self.still_pulled_from(*cached, url):
             cached = self.pulled[key] = find_pulled_file(url, self.search_root)
         return cached
 
-    def still_pulled_from(self, b: Backend, file: Path, page: str) -> bool:
-        pulled_url = files.frontmatter(file).get(b.url_key)
-        return pulled_url is not None and b.page_key(pulled_url) == page
+    def page_key(self, url: str) -> str:
+        return backend.for_url(url).page_key(url)
 
-    def threads(self, b: Backend, file: Path) -> dict[str, Any]:
-        lines = file.read_text().removesuffix("\n").split("\n")
-        path = self.relative(file)
-        shown = json.loads(self.delta(file, ["show", "--json"]))
+    def still_pulled_from(self, b: Backend, page_files: list[Path], url: str) -> bool:
+        for file in page_files:
+            pulled_url = (
+                b.pulled_url(files.frontmatter(file)) if file.is_file() else None
+            )
+            if pulled_url is None or b.page_key(pulled_url) != b.page_key(url):
+                return False
+        return True
+
+    def file_of_thread(self, page_files: list[Path], thread_id: str) -> Path:
+        for in_root in self.by_worktree(page_files).values():
+            for t in json.loads(self.delta(in_root[0], ["show", "--json"]))["threads"]:
+                if t["id"] == thread_id:
+                    for file in in_root:
+                        if t["path"] == self.relative(file):
+                            return file
+        die(f"No thread {thread_id} on this page: it may have been deleted")
+
+    def by_worktree(self, page_files: list[Path]) -> dict[Path, list[Path]]:
+        grouped: dict[Path, list[Path]] = {}
+        for file in page_files:
+            grouped.setdefault(files.worktree(file)[0], []).append(file)
+        return grouped
+
+    def threads(self, b: Backend, page_files: list[Path]) -> dict[str, Any]:
         now = datetime.now(UTC)
         threads = []
-        for t in shown["threads"]:
+        for in_root in self.by_worktree(page_files).values():
+            shown = json.loads(self.delta(in_root[0], ["show", "--json"]))["threads"]
+            for file in in_root:
+                threads += self.file_threads(b, file, shown, now)
+        return {"files": [str(f) for f in page_files], "threads": threads}
+
+    def file_threads(
+        self, b: Backend, file: Path, shown: list[dict[str, Any]], now: datetime
+    ) -> list[dict[str, Any]]:
+        lines = file.read_text().removesuffix("\n").split("\n")
+        path = self.relative(file)
+        threads = []
+        for t in shown:
             if t["kind"] != "line" or t["path"] != path:
                 continue
             line = t["line"]
@@ -158,7 +214,7 @@ class Host:
                     ],
                 }
             )
-        return {"file": str(file), "threads": threads}
+        return threads
 
     def relative(self, file: Path) -> str:
         root, _ = files.worktree(file)

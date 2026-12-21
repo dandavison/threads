@@ -43,6 +43,10 @@ code or a test now makes plain, and anything that no longer matters.
 - The panel shows each thread's agent as delta says (`browser.agent_state`): waiting, working
   (the card pulses), or silent after ten minutes without a sign of work. Neither delta nor threads
   can tell an agent that stopped from one working without reporting progress.
+- A GitHub issue fetched by ctx (`~/src/ctx`) into a context repo is a page too (`ctx.py`), held
+  in one file per post, found by its frontmatter `link`; the file as last committed stands for
+  the pull. threads never pulls or pushes ctx's files. A page both pulled with threads and fetched
+  by ctx, or a post in two context repos, is refused: the native host can show one set of files.
 - Agents answer browser comments with the delta skill: `delta tui threads listen --workspace` in
   the repo of the pulled file.
 - The owner skips browser tests for now: chrome-etc's Playwright tests are thought to be broken.
