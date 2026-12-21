@@ -81,6 +81,10 @@ code or a test now makes plain, and anything that no longer matters.
 - A link's right-click menu has "Add this link to the threads conversation": it starts the linked
   page's file in the tab's conversation, so that the page finds the conversation from any tab,
   window or Chrome profile (the owner reads Hacker News in one profile and GitHub in another).
+- Links on a page to web pages in a conversation are marked with their thread count, or a dot for
+  a page added with none yet (`threads-mark` elements after the link). The panel asks the native
+  host for those pages, which searches `~/src`, when a page opens and when a thread starts, not as
+  it polls. GitHub and Notion render with React: if one misbehaves, suspect the marks first.
 - Alt-i does what Alt-click does, on the selection's part or the part under the pointer, as `i`
   comments in delta tui. Both open a box on the page for the thread's first comment: Chrome gives
   a side panel no way to take the keyboard from the page, so a box in the panel can't be focused.

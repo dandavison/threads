@@ -47,6 +47,7 @@ export type FromContent =
  * scroll of the page by the wheel over the panel, answered with whether the page scrolled.
  */
 export type ToContent =
+  | { type: "links"; pages: PageInConversation[] }
   | {
       type: "anchors";
       anchors: { id: string; anchor: Anchor; quote: string | null }[];
@@ -79,7 +80,12 @@ export type HostRequest =
   | { type: "comment"; url: string; anchor: Anchor; body: string; repo: string | null }
   | { type: "reply"; url: string; threadId: string; body: string }
   /** Add a link to the conversation in `repo`, so that its page finds it from anywhere. */
-  | { type: "attach"; url: string; repo: string | null };
+  | { type: "attach"; url: string; repo: string | null }
+  /** Every web page in a conversation: answered with `{ pages: PageInConversation[] }`. */
+  | { type: "pages" };
+
+/** A web page in a conversation: its URL without the fragment, its repo, and its threads. */
+export type PageInConversation = { url: string; repo: string; threads: number };
 
 export type HostComment = {
   id: string;

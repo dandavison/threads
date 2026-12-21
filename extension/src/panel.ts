@@ -10,6 +10,7 @@ import {
   type HostResponse,
   type HostThread,
   type LinkReady,
+  type PageInConversation,
   type Positions,
   type TakeCompose,
   type TakeLink,
@@ -68,16 +69,35 @@ function connect(): chrome.runtime.Port {
  */
 let conversation: string | null = null;
 
-async function host(request: HostRequest): Promise<HostThread[]> {
+async function call<T>(request: HostRequest): Promise<T> {
   port ??= connect();
   const id = nextId++;
-  const response = await new Promise<HostResponse>((resolve) => {
-    waiting.set(id, resolve);
+  const response = await new Promise<T | { error: string }>((resolve) => {
+    waiting.set(id, resolve as (r: HostResponse) => void);
     port?.postMessage({ ...request, id });
   });
-  if ("error" in response) throw new Error(response.error);
+  if (response && typeof response === "object" && "error" in response) {
+    throw new Error(response.error);
+  }
+  return response as T;
+}
+
+async function host(request: HostRequest): Promise<HostThread[]> {
+  const response = await call<{ repos: string[]; threads: HostThread[] }>(request);
   if (response.repos.length === 1) conversation = response.repos[0] ?? null;
   return response.threads;
+}
+
+/**
+ * Mark the links on the page to pages in a conversation, with their threads. Finding them searches
+ * `~/src`, so it is done when a page opens and when a thread starts, not as the panel polls.
+ */
+async function markLinks(): Promise<void> {
+  if (tabId === null || url === null || !isSupported(url)) return;
+  const { pages } = await call<{ pages: PageInConversation[] }>({ type: "pages" });
+  const message: ToContent = { type: "links", pages };
+  // Rejects on pages without the content script.
+  chrome.tabs.sendMessage(tabId, message).catch(() => {});
 }
 
 /** Run an action, showing any error in the panel. */
@@ -150,6 +170,7 @@ function setUrl(next: string | null): void {
   polling = false;
   render();
   void attempt(refresh);
+  void attempt(markLinks);
 }
 
 async function refresh(): Promise<void> {
@@ -214,6 +235,7 @@ async function submit(id: string, body: string): Promise<void> {
     });
     draft = null;
     setActive(threads.find((t) => !before.has(t.id))?.id ?? null);
+    void attempt(markLinks);
   } else {
     threads = await host({ type: "reply", url, threadId: id, body });
     const card = cards.get(id);
@@ -442,6 +464,7 @@ async function takeLink(): Promise<void> {
   if (!link) return;
   await host({ type: "attach", url: link, repo: conversation });
   showNotice(`Added ${link} to the conversation in ${conversation?.split("/").at(-1)}`);
+  await markLinks();
 }
 
 const notice = document.getElementById("notice") as HTMLElement;
@@ -499,8 +522,10 @@ chrome.runtime.onMessage.addListener((message: FromContent | ComposeReady | Link
       if (!samePage(message.url, url)) {
         setUrl(message.url);
       } else {
+        // The page was reloaded: its links have no marks.
         anchorsKey = "";
         void attempt(refresh);
+        void attempt(markLinks);
       }
       break;
     case "positions":

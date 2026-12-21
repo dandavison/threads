@@ -3,7 +3,14 @@
 // each is as the page scrolls.
 
 import { github } from "./github";
-import { type Anchor, DRAFT, type FromContent, type Place, type ToContent } from "./messages";
+import {
+  type Anchor,
+  DRAFT,
+  type FromContent,
+  type PageInConversation,
+  type Place,
+  type ToContent,
+} from "./messages";
 import { notion } from "./notion";
 import { findQuote, NOTION_HOSTS, type Site, text } from "./site";
 import { contextOf, web } from "./web";
@@ -125,7 +132,10 @@ function scheduleReport(): void {
 }
 
 chrome.runtime.onMessage.addListener((message: ToContent, _sender, sendResponse) => {
-  if (message.type === "anchors") {
+  if (message.type === "links") {
+    linked = new Map(message.pages.map((p) => [p.url, p]));
+    markLinks();
+  } else if (message.type === "anchors") {
     anchors = message.anchors;
     active = message.active;
     resolveAll();
@@ -155,7 +165,14 @@ window.addEventListener("resize", scheduleReport);
 // The page renders its parts after it loads, and again as they change, and folding a comment
 // changes what is shown.
 let mutationTimer = 0;
-new MutationObserver(() => {
+let markTimer = 0;
+new MutationObserver((records) => {
+  // Marking the links changes the page too.
+  if (records.every(isMarking)) return;
+  if (linked.size > 0) {
+    clearTimeout(markTimer);
+    markTimer = window.setTimeout(markLinks, 300);
+  }
   if (anchors.length === 0) return;
   clearTimeout(mutationTimer);
   mutationTimer = window.setTimeout(resolveAll, 300);
@@ -166,6 +183,55 @@ new MutationObserver(() => {
   attributes: true,
   attributeFilter: ["style", "class", "hidden", "open"],
 });
+
+// Links to pages in a conversation are marked with their threads: a count, or a dot for a page
+// added to the conversation with none yet. The panel says which pages those are.
+
+const MARK = "threads-mark";
+let linked = new Map<string, PageInConversation>();
+
+/** A URL as the native host keys pages: without its fragment (`web.py`, `page_key`). */
+function pageKey(href: string): string | null {
+  try {
+    const u = new URL(href);
+    return `${u.protocol}//${u.host.toLowerCase()}${u.pathname || "/"}${u.search}`;
+  } catch {
+    return null;
+  }
+}
+
+function markLinks(): void {
+  for (const old of document.querySelectorAll(MARK)) old.remove();
+  const here = pageKey(location.href);
+  for (const a of document.querySelectorAll<HTMLAnchorElement>("a[href]")) {
+    const key = pageKey(a.href);
+    const page = key && key !== here ? linked.get(key) : undefined;
+    if (!page) continue;
+    const mark = document.createElement(MARK);
+    const where = page.repo.split("/").at(-1);
+    mark.textContent = page.threads > 0 ? String(page.threads) : "•";
+    mark.title =
+      page.threads > 0
+        ? `${page.threads} thread${page.threads > 1 ? "s" : ""} in ${where}`
+        : `In the conversation in ${where}`;
+    mark.style.cssText = [
+      "all: initial",
+      "margin-left: 2px",
+      "vertical-align: super",
+      "font: 600 9px/1 system-ui, -apple-system, sans-serif",
+      "color: rgb(202 138 4)",
+      "cursor: default",
+    ]
+      .map((d) => `${d} !important`)
+      .join(";");
+    a.after(mark);
+  }
+}
+
+function isMarking(record: MutationRecord): boolean {
+  const nodes = [...record.addedNodes, ...record.removedNodes];
+  return nodes.length > 0 && nodes.every((n) => n instanceof Element && n.localName === MARK);
+}
 
 // Notion, GitHub and many other sites move between pages without reloading.
 setInterval(() => {

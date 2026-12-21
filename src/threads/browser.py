@@ -146,6 +146,8 @@ class Host:
                 return self.threads(b, page_files)
             case {"type": "attach", "url": str(url)}:
                 return self.attach(url, request.get("repo"))
+            case {"type": "pages"}:
+                return {"pages": self.web_pages()}
             case _:
                 die(f"Invalid request: {request!r}")
 
@@ -158,6 +160,48 @@ class Host:
 
     def page_key(self, url: str) -> str:
         return backend.for_url(url).page_key(url)
+
+    def web_pages(self) -> list[dict[str, Any]]:
+        """Every web page in a conversation, with the repo it is in and how many
+        threads it has: for marking the links to them on a page."""
+        found = subprocess.run(
+            [
+                "rg",
+                "--files-with-matches",
+                "--glob",
+                "*.md",
+                "^page-url:",
+                str(self.search_root),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if found.returncode not in (0, 1):
+            die(f"Couldn't search {self.search_root} for pages: {found.stderr.strip()}")
+        web = WebPageBackend()
+        page_files = [
+            Path(p)
+            for p in sorted(found.stdout.splitlines())
+            if web.pulled_url(files.frontmatter(Path(p)))
+        ]
+        pages = []
+        for root, in_root in self.by_worktree(page_files).items():
+            shown = json.loads(self.delta(in_root[0], ["show", "--json"]))["threads"]
+            for file in in_root:
+                path = self.relative(file)
+                pages.append(
+                    {
+                        "url": web.pulled_url(files.frontmatter(file)),
+                        "repo": str(root),
+                        "threads": sum(
+                            1
+                            for t in shown
+                            if t["kind"] == "line" and t["path"] == path
+                        ),
+                    }
+                )
+        return pages
 
     def attach(self, url: str, repo: object) -> dict[str, Any]:
         """Add a link to the conversation in `repo`, before anyone comments on its

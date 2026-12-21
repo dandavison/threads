@@ -224,3 +224,38 @@ def test_a_link_to_a_page_threads_pulls_is_refused(tmp_path: Path, repo: Path) -
 def test_a_link_with_no_conversation_to_add_it_to_is_refused(tmp_path: Path) -> None:
     with pytest.raises(ThreadsError, match="first"):
         Host(tmp_path).handle({"type": "attach", "url": URL, "repo": None})
+
+
+def test_the_pages_in_conversations_are_listed_with_their_threads(
+    tmp_path: Path, repo: Path
+) -> None:
+    """For marking links on a page to the pages in a conversation."""
+    host = Host(tmp_path)
+    host.handle(
+        {
+            "type": "comment",
+            "url": URL,
+            "anchor": anchor("One."),
+            "body": "?",
+            "repo": str(repo),
+        }
+    )
+    host.handle(
+        {
+            "type": "comment",
+            "url": URL,
+            "anchor": anchor("Two."),
+            "body": "?",
+            "repo": str(repo),
+        }
+    )
+    host.handle(
+        {"type": "attach", "url": "https://example.com/post", "repo": str(repo)}
+    )
+
+    pages = host.handle({"type": "pages"})["pages"]
+
+    assert sorted(pages, key=lambda p: p["url"]) == [
+        {"url": "https://example.com/post", "repo": str(repo), "threads": 0},
+        {"url": PAGE, "repo": str(repo), "threads": 2},
+    ]
