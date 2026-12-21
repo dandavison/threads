@@ -73,6 +73,10 @@ and remove what the code or a test now makes plain, or what no longer matters.
     commented on: its text with the text around it and a CSS selector, which must pick out one
     place on the page, and what the page showed there, for the agent: its parent elements, HTML
     and the selected words. The thread is on the line quoting the part.
+    An image is a part by itself, found by its `src`, which must be that of one image on the
+    page: the side panel downloads it, with the extension's access to every site and the
+    person's cookies, and the native host saves it in a directory beside the file, named after
+    it, so that the agent can read it.
 - A thread can be on selected words of a part: its first comment starts with a quote of them
   (`> words`), and the page highlights their first occurrence in the part.
 - chrome-etc's folding clips a post: an element that clips what overflows it folds a part out of

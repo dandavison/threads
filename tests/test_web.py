@@ -2,6 +2,8 @@
 is having with an agent, in a file for the page that records each part of the page
 they commented on, and what the page showed there, for the agent."""
 
+import base64
+import hashlib
 import json
 from pathlib import Path
 
@@ -27,6 +29,28 @@ def anchor(
             "title": "Ask HN: Durable agents?",
             "ancestors": ["div.comment", "td.default", "tr#456.athing.comtr"],
             "html": f"<div class='comment'>{exact}</div>",
+        },
+    }
+
+
+PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+)
+
+
+def image_anchor(data: bytes | None = PNG) -> dict[str, object]:
+    image: dict[str, str] = {"url": "https://example.com/table.png?w=1080"}
+    if data is not None:
+        image |= {"type": "image/png", "data": base64.b64encode(data).decode()}
+    return {
+        "image": "https://example.com/table.png",
+        "selector": "#main > figure > img",
+        "context": {
+            "title": "Ask HN: Durable agents?",
+            "ancestors": ["img", "figure", "main#main"],
+            "html": '<img src="https://example.com/table.png" alt="A table">',
+            "alt": "A table",
+            "image": image,
         },
     }
 
@@ -83,6 +107,38 @@ def test_a_line_is_on_the_part_of_the_page_its_section_records(tmp_path: Path) -
         "selector": "#456 > td > div.comment",
     }
     assert b.anchor_of_line(file, line_of(file, "# Ask HN: Durable agents?")) is None
+
+
+def test_a_comment_on_an_image_saves_the_image_beside_the_file_for_the_agent(
+    tmp_path: Path,
+) -> None:
+    file = tmp_path / "page.md"
+    b = WebPageBackend()
+    b.start_file(URL, file, image_anchor())
+
+    line = b.line_of_anchor(file, image_anchor())
+
+    lines = file.read_text().split("\n")
+    assert lines[line - 1] == "> Image: A table"
+    saved = f"page/{hashlib.sha256(PNG).hexdigest()[:16]}.png"
+    assert f"![A table]({saved})" in lines
+    assert (tmp_path / saved).read_bytes() == PNG
+    assert "- Image: https://example.com/table.png?w=1080" in lines
+    assert b.line_of_anchor(file, image_anchor()) == line
+    assert b.anchor_of_line(file, line) == {
+        "image": "https://example.com/table.png",
+        "selector": "#main > figure > img",
+    }
+
+
+def test_a_comment_on_an_image_that_could_not_be_downloaded_is_refused(
+    tmp_path: Path,
+) -> None:
+    file = tmp_path / "page.md"
+    b = WebPageBackend()
+    b.start_file(URL, file, image_anchor(None))
+    with pytest.raises(ThreadsError, match="Couldn.t download the image"):
+        b.line_of_anchor(file, image_anchor(None))
 
 
 @pytest.fixture

@@ -17,6 +17,7 @@ import {
   type ToContent,
 } from "./messages";
 import { NOTION_HOSTS } from "./site";
+import { withImage } from "./web";
 
 const POLL_MS = 2000;
 const GAP = 8;
@@ -269,7 +270,7 @@ async function submit(id: string, body: string): Promise<void> {
     threads = await host({
       type: "comment",
       url,
-      anchor: draft.anchor,
+      anchor: await withImage(draft.anchor),
       body: quoted,
       repo: conversation,
     });

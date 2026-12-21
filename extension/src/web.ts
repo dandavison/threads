@@ -1,7 +1,9 @@
 // Any other web page: a part of the page is an element, found again by its text, with the text
-// before and after it, which must pick out one place on the page. Its anchor also has a CSS
-// selector, and, when the person comments, what the page shows there, for the agent.
+// before and after it, which must pick out one place on the page; or an image, found again by its
+// URL, which must be that of one image on the page. Its anchor also has a CSS selector, and, when
+// the person comments, what the page shows there, for the agent.
 
+import type { Anchor } from "./messages";
 import { type Site, textNodes } from "./site";
 
 const MAX_QUOTE = 500;
@@ -92,8 +94,17 @@ function rangeAt(page: PageText, start: number, end: number): Range | null {
   return null;
 }
 
+/** The images on the page at a URL. */
+function imagesAt(src: string): HTMLImageElement[] {
+  return [...document.images].filter((img) => img.src === src);
+}
+
 export const web: Site = {
   partAt(target) {
+    // An image is a part by itself: it has no text to be found by.
+    if (target instanceof HTMLImageElement && target.src) {
+      return { element: target, anchor: { image: target.src, selector: cssPath(target) } };
+    }
     const element = textElement(target);
     if (!element) return null;
     // The anchor reads the whole page's text, so it is made only when it is needed.
@@ -106,6 +117,10 @@ export const web: Site = {
   },
 
   find(anchor) {
+    if (typeof anchor.image === "string") {
+      const found = imagesAt(anchor.image);
+      return found.length === 1 ? (found[0] as HTMLImageElement) : null;
+    }
     const quote = anchor.quote as { exact: string; prefix: string; suffix: string } | undefined;
     if (!quote) return null;
     const page = pageText();
@@ -132,12 +147,43 @@ export function contextOf(element: Element, selected: string | null): Record<str
     ancestors.push(describe(e));
   }
   const html = element.outerHTML;
-  return {
+  const context: Record<string, unknown> = {
     title: document.title,
     selection: selected,
     ancestors,
     html: html.length > MAX_HTML ? `${html.slice(0, MAX_HTML)}…` : html,
   };
+  // The image as the page shows it; the side panel downloads it.
+  if (element instanceof HTMLImageElement) {
+    context.alt = element.alt;
+    context.image = { url: element.currentSrc || element.src };
+  }
+  return context;
+}
+
+/**
+ * A comment's anchor, with the image it is on, if any, downloaded for the native host to save for
+ * the agent. The side panel downloads it: as an extension page with access to every site, it can
+ * fetch an image from any site, with the person's cookies.
+ */
+export async function withImage(anchor: Anchor): Promise<Anchor> {
+  const context = anchor.context as { image?: { url: string } } | undefined;
+  const url = context?.image?.url;
+  if (!url) return anchor;
+  let response: Response;
+  try {
+    response = await fetch(url);
+  } catch (e) {
+    throw new Error(`Couldn't download the image at ${url}: ${e}`);
+  }
+  if (!response.ok) throw new Error(`Couldn't download the image at ${url}: ${response.status}`);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  const type = (response.headers.get("content-type") ?? "").split(";")[0]?.trim();
+  return { ...anchor, context: { ...context, image: { url, type, data: btoa(binary) } } };
 }
 
 /** For example div#c123.comment[data-id="1"]. */

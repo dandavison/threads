@@ -13,7 +13,13 @@ const PAGE = `<!doctype html><html><head><title>An article</title></head><body>
 <h1>An article</h1>
 <p id="first">Durable execution is overrated.</p>
 <p id="second">Agents need durable execution more than anything.</p>
+<figure><img id="table" src="https://example.com/table.png" alt="A table" width="100" height="100"></figure>
 </body></html>`;
+// A 1x1 PNG.
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+  "base64",
+);
 const EXTENSION_ID = "bpcaiabcecflebnbbdadomljopcbemnd";
 const CHECKOUT = path.join(import.meta.dirname, "..", "..");
 
@@ -66,6 +72,10 @@ const context = await launch(profile);
 try {
   const page = await context.newPage();
   await page.route(URL, (route) => route.fulfill({ contentType: "text/html", body: PAGE }));
+  // The page and the side panel both fetch the image.
+  await context.route("https://example.com/table.png", (route) =>
+    route.fulfill({ contentType: "image/png", body: PNG }),
+  );
   await page.goto(URL);
   const [worker] = context.serviceWorkers();
   const tabId = await worker?.evaluate(
@@ -149,6 +159,40 @@ try {
   check((await panel.$(`${card}.collapsed`)) !== null, "the fold-all icon folds every card");
   await panel.click(`${card} .summary`);
   check((await panel.$(`${card}.collapsed`)) === null, "a click on a folded card unfolds it");
+
+  // A comment on an image: the image is saved beside the page's file, for the agent to look at.
+  await page.bringToFront();
+  await page.click("#table", { modifiers: ["Alt"] });
+  await page.keyboard.type("What does this table say?");
+  await page.keyboard.press("Enter");
+  await panel.waitForFunction(() => document.querySelectorAll(".card").length === 2, undefined, {
+    timeout: 15000,
+  });
+  const file = fs.readFileSync(path.join(repo, "pages", "example.com", "article.md"), "utf8");
+  const saved = /^!\[A table\]\((article\/[0-9a-f]+\.png)\)$/m.exec(file)?.[1];
+  check(
+    saved !== undefined &&
+      fs.readFileSync(path.join(repo, "pages", "example.com", saved)).equals(PNG),
+    "a comment on an image saves the image beside the page's file",
+  );
+  const imageThread = JSON.parse(delta(["show", "--json"])).threads.find(
+    (t: { comments: { body: string }[] }) => t.comments[0]?.body.includes("this table"),
+  );
+  check(
+    file.split("\n")[imageThread?.line - 1] === "> Image: A table",
+    "the image's thread is on the line quoting it",
+  );
+  const imageTop = await page.$eval("#table", (e) => e.getBoundingClientRect().top);
+  const imageCard = panel.locator(".card", { hasText: "this table" });
+  let imageCardTop = Number.NaN;
+  for (let i = 0; i < 50 && !(Math.abs(imageCardTop - imageTop) < 40); i++) {
+    imageCardTop = await imageCard.evaluate((e) => e.getBoundingClientRect().top);
+    await panel.waitForTimeout(100);
+  }
+  check(
+    Math.abs(imageCardTop - imageTop) < 40,
+    `the image's card is beside it (${imageCardTop}, ${imageTop})`,
+  );
 } finally {
   await context.close();
   fs.rmSync(tmp, { recursive: true, force: true });

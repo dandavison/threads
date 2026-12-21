@@ -4,9 +4,14 @@ Nothing is pulled. A page's file, in the repo of the conversation the person is
 having with an agent, records each part of the page they commented on: its text,
 with some text before and after it, and a CSS selector, on a line such as
 `<!-- part {...} -->`, then a quote of the text, on whose line the delta thread
-is, then what the page showed there, for the agent.
+is, then what the page showed there, for the agent. A part can also be an image,
+found by its URL; the image is saved in a directory beside the file, named after
+it, and shown in the file, so that the agent can look at it.
 """
 
+import base64
+import binascii
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -96,7 +101,13 @@ class WebPageBackend:
                 return i + 2
         lines += ["", f"<!-- part {json.dumps(record, ensure_ascii=False)} -->"]
         quote_line = len(lines) + 1
-        lines += [f"> {one_line(record['quote']['exact'])}", "", *context_lines(anchor)]
+        if "image" in record:
+            alt = " ".join(str((anchor.get("context") or {}).get("alt") or "").split())
+            saved = save_image(file, anchor)
+            lines += [f"> Image: {alt}".rstrip(), "", f"![{alt}]({saved})"]
+        else:
+            lines.append(f"> {one_line(record['quote']['exact'])}")
+        lines += ["", *context_lines(anchor)]
         file.write_text("\n".join(lines) + "\n")
         return quote_line
 
@@ -114,9 +125,12 @@ class WebPageBackend:
 
 
 def part_record(anchor: Anchor) -> dict[str, Any]:
-    """What finds the part on the page again: its text, with the text around it, and
-    a CSS selector."""
+    """What finds the part on the page again: its text, with the text around it, or
+    an image's URL; and a CSS selector."""
     quote, selector = anchor.get("quote"), anchor.get("selector")
+    image = anchor.get("image")
+    if isinstance(image, str) and isinstance(selector, str):
+        return {"image": image, "selector": selector}
     if not (
         isinstance(quote, dict)
         and all(isinstance(quote.get(k), str) for k in ("exact", "prefix", "suffix"))
@@ -127,6 +141,36 @@ def part_record(anchor: Anchor) -> dict[str, Any]:
         "quote": {k: quote[k] for k in ("exact", "prefix", "suffix")},
         "selector": selector,
     }
+
+
+IMAGE_TYPES = {
+    "image/png": "png",
+    "image/jpeg": "jpg",
+    "image/gif": "gif",
+    "image/webp": "webp",
+    "image/avif": "avif",
+    "image/svg+xml": "svg",
+}
+
+
+def save_image(file: Path, anchor: Anchor) -> str:
+    """Save the image the extension downloaded for a part of the page in the
+    directory beside the file named after it: its path, relative to the file."""
+    image = (anchor.get("context") or {}).get("image") or {}
+    url, data, kind = image.get("url"), image.get("data"), image.get("type")
+    if not isinstance(data, str):
+        die(f"Couldn't download the image at {url}: comment on it again")
+    if kind not in IMAGE_TYPES:
+        die(f"{url} is a {kind} file, which threads can't show the agent as an image")
+    try:
+        content = base64.b64decode(data, validate=True)
+    except binascii.Error:
+        die(f"Couldn't download the image at {url}: comment on it again")
+    name = f"{hashlib.sha256(content).hexdigest()[:16]}.{IMAGE_TYPES[kind]}"
+    directory = file.with_suffix("")
+    directory.mkdir(exist_ok=True)
+    (directory / name).write_bytes(content)
+    return f"{directory.name}/{name}"
 
 
 def one_line(text: str) -> str:
@@ -140,6 +184,8 @@ def context_lines(anchor: Anchor) -> list[str]:
     """What the page showed at the part, for the agent."""
     context = anchor.get("context") or {}
     out = [f"- Element: `{anchor['selector']}`"]
+    if image := context.get("image"):
+        out.append(f"- Image: {image.get('url')}")
     if ancestors := context.get("ancestors"):
         out.append(f"- Within: {' < '.join(map(str, ancestors[:8]))}")
     if selection := context.get("selection"):
