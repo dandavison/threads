@@ -17,6 +17,7 @@ from threads import backend, files
 from threads.backend import Backend
 from threads.errors import ThreadsError, die
 from threads.native_messaging import read_message, write_message
+from threads.web import WebPageBackend
 
 # Where to look for pulled files.
 SEARCH_ROOT = Path.home() / "src"
@@ -58,7 +59,7 @@ def find_pulled_file(url: str, root: Path) -> tuple[Backend, list[Path]]:
     per post for a GitHub issue in a context repo."""
     owners = [b for b in backend.backends(None) if b.owns(url)]
     if not owners:
-        die("threads works on Notion pages and GitHub issues")
+        die("threads works on web pages")
     found = subprocess.run(
         [
             "rg",
@@ -83,6 +84,9 @@ def find_pulled_file(url: str, root: Path) -> tuple[Backend, list[Path]]:
                 pulled.setdefault(n, []).append(path)
                 break
     if not pulled:
+        web = next((b for b in owners if isinstance(b, WebPageBackend)), None)
+        if web is not None:
+            return web, []
         die(
             f"No file under {root} was pulled from this page: `threads pull {url} <file>`"
         )
@@ -119,6 +123,8 @@ class Host:
                 "body": str(body),
             }:
                 b, page_files = self.page(url)
+                if not page_files:
+                    b, page_files = self.start_page(b, url, anchor, request.get("repo"))
                 try:
                     file = b.file_for_anchor(page_files, anchor)
                 except ThreadsError:
@@ -151,6 +157,24 @@ class Host:
     def page_key(self, url: str) -> str:
         return backend.for_url(url).page_key(url)
 
+    def start_page(
+        self, b: Backend, url: str, anchor: dict[str, Any], repo: object
+    ) -> tuple[Backend, list[Path]]:
+        """Start the file of a web page that has none, in the repo of the conversation
+        the side panel is in: the repo of the page it last showed in this tab."""
+        if not isinstance(b, WebPageBackend):
+            die(f"No file was pulled from this page: `threads pull {url} <file>`")
+        if not isinstance(repo, str):
+            die(
+                "Comment on a pulled page in this tab first: threads sends this page's "
+                "comments to the agent working there"
+            )
+        root, _ = files.worktree(Path(repo) / "-")
+        file = b.page_file(root, url)
+        b.start_file(url, file, anchor)
+        self.pulled[self.page_key(url)] = (b, [file])
+        return b, [file]
+
     def still_pulled_from(self, b: Backend, page_files: list[Path], url: str) -> bool:
         for file in page_files:
             pulled_url = (
@@ -182,7 +206,11 @@ class Host:
             shown = json.loads(self.delta(in_root[0], ["show", "--json"]))["threads"]
             for file in in_root:
                 threads += self.file_threads(b, file, shown, now)
-        return {"files": [str(f) for f in page_files], "threads": threads}
+        return {
+            "files": [str(f) for f in page_files],
+            "repos": [str(root) for root in self.by_worktree(page_files)],
+            "threads": threads,
+        }
 
     def file_threads(
         self, b: Backend, file: Path, shown: list[dict[str, Any]], now: datetime

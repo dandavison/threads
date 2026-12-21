@@ -133,8 +133,8 @@ def test_two_pulled_files_are_refused(tmp_path: Path) -> None:
 
 
 def test_a_page_that_threads_does_not_work_on_is_refused(tmp_path: Path) -> None:
-    with pytest.raises(ThreadsError, match="Notion pages and GitHub issues"):
-        find_pulled_file("https://example.com/a/b/issues/1", tmp_path)
+    with pytest.raises(ThreadsError, match="web pages"):
+        find_pulled_file("file:///tmp/notes.html", tmp_path)
 
 
 def delta(repo: Path, *args: str, input: str = "") -> str:
@@ -242,7 +242,7 @@ def test_a_thread_follows_its_block_and_is_on_none_once_the_line_is_edited(
 def test_the_host_answers_each_message_and_returns_errors(tmp_path: Path) -> None:
     stdin = io.BytesIO()
     write_message(stdin, {"type": "bogus"})
-    write_message(stdin, {"type": "threads", "url": "https://example.com/a/b"})
+    write_message(stdin, {"type": "threads", "url": "file:///tmp/notes.html"})
     stdin.seek(0)
     stdout = io.BytesIO()
 

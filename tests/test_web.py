@@ -6,12 +6,12 @@ import json
 from pathlib import Path
 
 import pytest
-from threads.web import WebPageBackend
 
 from tests.test_browser import commit_all, delta, git_repo
 from threads import backend
 from threads.browser import Host
 from threads.errors import ThreadsError
+from threads.web import WebPageBackend
 
 URL = "https://news.ycombinator.com/item?id=123#456"
 PAGE = "https://news.ycombinator.com/item?id=123"

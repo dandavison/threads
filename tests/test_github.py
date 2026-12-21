@@ -107,9 +107,15 @@ def test_an_issue_url_is_a_github_page() -> None:
     "url",
     ["https://github.com/acme/log/pull/7", "https://example.com/acme/log/issues/7"],
 )
-def test_other_pages_are_refused(url: str) -> None:
-    with pytest.raises(ThreadsError, match="Notion pages and GitHub issues"):
-        backend.for_url(url)
+def test_other_pages_are_web_pages(url: str) -> None:
+    from threads.web import WebPageBackend
+
+    assert isinstance(backend.for_url(url), WebPageBackend)
+
+
+def test_what_is_not_a_web_page_is_refused() -> None:
+    with pytest.raises(ThreadsError, match="web pages"):
+        backend.for_url("file:///tmp/notes.html")
 
 
 def test_a_body_from_github_has_unix_line_endings_and_no_blank_lines_around_it() -> (

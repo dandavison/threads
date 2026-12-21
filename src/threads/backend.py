@@ -75,15 +75,21 @@ def backends(profile: str | None) -> list[Backend]:
     from threads.ctx import CtxGitHubBackend
     from threads.github.backend import GitHubBackend
     from threads.notion.backend import NotionBackend
+    from threads.web import WebPageBackend
 
-    return [NotionBackend(profile), GitHubBackend(), CtxGitHubBackend()]
+    return [
+        NotionBackend(profile),
+        GitHubBackend(),
+        CtxGitHubBackend(),
+        WebPageBackend(),
+    ]
 
 
 def for_url(url: str, profile: str | None = None) -> Backend:
     for backend in backends(profile):
         if backend.owns(url):
             return checked(backend, profile)
-    die("threads works on Notion pages and GitHub issues")
+    die("threads works on web pages")
 
 
 def for_file(file: Path, profile: str | None = None) -> tuple[Backend, str]:
