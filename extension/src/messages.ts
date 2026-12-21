@@ -15,12 +15,15 @@ export type Anchor = Record<string, unknown>;
 export type Compose = { url: string; anchor: Anchor; text: string; quote: string | null };
 
 /**
- * Where each thread's part of the page is in the page's viewport, in the page's CSS pixels; null
- * if it isn't shown.
+ * Where a thread's part of the page is: the top of it in the page's viewport, in the page's CSS
+ * pixels, or, if the page has folded it out of view, the top of what the fold shows.
  */
+export type Place = { top: number; folded: boolean };
+
+/** Where each thread's part of the page is; null if it isn't on the page, or is hidden. */
 export type Positions = {
   url: string;
-  positions: Record<string, number | null>;
+  positions: Record<string, Place | null>;
   viewportHeight: number;
   dpr: number;
 };

@@ -26,10 +26,13 @@ code or a test now makes plain, and anything that no longer matters.
   against the HTML GitHub serves for seven public delta issues, read with BeautifulSoup: every
   post's blocks matched `blocks()`. The page as Chrome renders it, and with chrome-etc's changes,
   is unchecked. Check these first if it misbehaves.
-- The owner's chrome-etc extension (`~/src/chrome-etc`) changes GitHub issue pages: it folds
-  comments vertically and horizontally, so parts of the page are clipped out of view, and draws d2
-  code blocks as diagrams, hiding the code block. `extension/src/github.ts` and `content.ts` allow
-  for both. The owner keeps chrome-etc as a separate extension.
+- The owner's chrome-etc extension (`~/src/chrome-etc`) changes GitHub issue pages. It folds
+  every post to its first lines when the page loads (an element around the post that hides its
+  overflow): a thread on a folded part stays beside the post, marked folded, and is beside its
+  part once the post is unfolded. It draws d2 code blocks as diagrams, hiding the code block.
+  `extension/src/github.ts` and `content.ts` allow for both. An element that scrolls, as Notion's
+  page does, hides nothing: a part scrolled out of view keeps its place off the screen. The owner
+  keeps chrome-etc as a separate extension.
 - Threads live only in delta, on the pulled file: the extension never stores anything. The native
   host finds a page's file by its URL's page in the `notion-url:` or `github-url:` frontmatter of
   files under `~/src` (`rg`), and keeps the result only in memory while the side panel is open.

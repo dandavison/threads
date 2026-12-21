@@ -84,6 +84,15 @@ body {
   }
 }
 
+.card.folded::after {
+  content: "Folded on the page";
+  display: block;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 11px;
+  font-style: italic;
+}
+
 .status {
   margin-top: 8px;
   color: var(--muted);

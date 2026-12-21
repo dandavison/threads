@@ -269,19 +269,25 @@ function cardContent(thread: HostThread | null, quote: string): HTMLElement[] {
 
 /**
  * Put each card beside its part of the page. The active card is exactly beside its part; other
- * cards move up or down so that none overlap. Cards whose part isn't shown, because it is not on
- * the page or the page hides it, go in a list at the bottom.
+ * cards move up or down so that none overlap. A card whose part the page has folded out of view is
+ * beside the fold, and says so. Cards whose part isn't on the page, or is hidden, go in a list at
+ * the bottom.
  */
 function layout(): void {
   const placed: { card: Card; top: number; id: string }[] = [];
   const lost: Card[] = [];
   for (const [id, card] of cards) {
     const p = positions?.positions[id];
-    if (positions && p !== null && p !== undefined) {
+    card.el.classList.toggle("folded", p?.folded === true);
+    if (positions && p) {
       // Convert from the page's viewport to the panel's, which ends at the same screen position
       // at the bottom of the window but may have a different zoom.
       const ratio = positions.dpr / devicePixelRatio;
-      placed.push({ card, id, top: p * ratio + innerHeight - positions.viewportHeight * ratio });
+      placed.push({
+        card,
+        id,
+        top: p.top * ratio + innerHeight - positions.viewportHeight * ratio,
+      });
     } else {
       lost.push(card);
     }

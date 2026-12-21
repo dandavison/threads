@@ -2,7 +2,7 @@
 // of each part that has a thread, and tells the side panel where each is as the page scrolls.
 
 import { github } from "./github";
-import { type Anchor, DRAFT, type FromContent, type ToContent } from "./messages";
+import { type Anchor, DRAFT, type FromContent, type Place, type ToContent } from "./messages";
 import { notion } from "./notion";
 import { findQuote, NOTION_HOSTS, type Site, text } from "./site";
 
@@ -68,32 +68,41 @@ function highlight(): void {
  * The top of a part of the page in the viewport, or null if it isn't shown: hidden, or clipped out
  * of view by an element around it that hides what overflows it, as a folded comment is.
  */
-function topOf(element: Element, quote: string | null): number | null {
+/**
+ * Where a part of the page is, or null if it is hidden. An element around it that hides what
+ * overflows it, as chrome-etc's folding of a comment does, may fold it out of view: it is then at
+ * the top of what the fold shows. An element that scrolls doesn't hide anything: a part scrolled
+ * out of view is where it is, off the screen, as Notion's page, which scrolls in an element, has
+ * it.
+ */
+function placeOf(element: Element, quote: string | null): Place | null {
   const shown = site()?.shown(element);
   if (!shown) return null;
   const rect = (
     shown === element ? (ranges(element, quote)[0] ?? element) : shown
   ).getBoundingClientRect();
+  if (!rect.width && !rect.height) return null;
   let { top, bottom, left, right } = rect;
   for (let e = shown.parentElement; e && e !== document.documentElement; e = e.parentElement) {
     const style = getComputedStyle(e);
-    if (style.overflowX === "visible" && style.overflowY === "visible") continue;
-    const clip = e.getBoundingClientRect();
-    top = Math.max(top, clip.top);
-    bottom = Math.min(bottom, clip.bottom);
-    left = Math.max(left, clip.left);
-    right = Math.min(right, clip.right);
-    if (bottom <= top || right <= left) return null;
+    const hides = (overflow: string) => overflow === "hidden" || overflow === "clip";
+    if (!hides(style.overflowX) && !hides(style.overflowY)) continue;
+    const fold = e.getBoundingClientRect();
+    top = Math.max(top, fold.top);
+    bottom = Math.min(bottom, fold.bottom);
+    left = Math.max(left, fold.left);
+    right = Math.min(right, fold.right);
+    if (bottom <= top || right <= left) return { top: fold.top, folded: true };
   }
-  return rect.width || rect.height ? top : null;
+  return { top: rect.top, folded: false };
 }
 
 function report(): void {
   if (anchors.length === 0) return;
-  const positions: Record<string, number | null> = {};
+  const positions: Record<string, Place | null> = {};
   for (const { id } of anchors) {
     const part = parts.get(id);
-    positions[id] = part ? topOf(part, quoteOf(id)) : null;
+    positions[id] = part ? placeOf(part, quoteOf(id)) : null;
   }
   send({
     type: "positions",
