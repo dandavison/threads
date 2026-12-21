@@ -1,4 +1,9 @@
 {
-  "files": { "includes": ["src/**", "*.html", "*.css", "*.json"] },
-  "formatter": { "indentStyle": "space", "lineWidth": 100 }
+  "files": {
+    "includes": ["src/**", "test/**", "*.html", "*.css", "*.json"]
+  },
+  "formatter": {
+    "indentStyle": "space",
+    "lineWidth": 100
+  }
 }

@@ -151,7 +151,12 @@ function samePage(a: string | null, b: string | null): boolean {
 
 /** Take the tab the panel was opened on: the active tab when it opens. */
 async function takeTab(): Promise<void> {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  // In the extension's tests, the panel is a page of its own, told which tab to serve: a test can't
+  // open the side panel, which only the person's click or key opens.
+  const forTab = new URLSearchParams(location.search).get("tab");
+  const [tab] = forTab
+    ? [await chrome.tabs.get(Number(forTab))]
+    : await chrome.tabs.query({ active: true, currentWindow: true });
   tabId = tab?.id ?? null;
   if (tabId !== null) tellOpen(tabId);
   if (tab) await joinOpenersConversation(tab);

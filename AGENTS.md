@@ -95,7 +95,6 @@ code or a test now makes plain, and anything that no longer matters.
   can't open by itself when a page has threads.
 - Agents answer browser comments with the delta skill: `delta tui threads listen --workspace` in
   the repo of the pulled file.
-- The owner skips browser tests for now: chrome-etc's Playwright tests are thought to be broken.
 
 ## What must never happen
 
@@ -111,6 +110,13 @@ Never weaken a refusal to make something work; tell the owner what was refused a
 
 - `make test`: unit tests, a few seconds. `make lint`: ruff and ty, and tsc and biome for the
   extension.
+- `make test-extension`: drives the extension headlessly in Playwright's bundled Chromium
+  (`extension/test/`), as chrome-etc's tests do. `conversation.ts` runs a conversation end to end,
+  with this checkout's native host registered in the test's Chrome profile and searching only the
+  test's directory (`THREADS_SEARCH_ROOT`). A test can't reach the real side panel, so it opens the
+  panel as a page for the tab (`panel.html?tab=<id>`) and stops the extension opening the real one.
+  The tests need the `delta` on the PATH. Add a test here for each change to how the extension
+  behaves in the browser.
 - `make test-notion`: creates and edits pages in Notion, about 15 minutes. Run it in the background
   and watch its output; piping it through `tail` shows nothing until it ends. Its pages go under
   "notion tests" in the owner's private page "Imported"; a test's page is archived if it passes.

@@ -21,7 +21,15 @@ extension:
 icons:
 	cd extension/icons && for s in 16 32 48 128; do rsvg-convert -w $$s -h $$s icon.svg -o icon$$s.png; done
 
-.PHONY: test test-notion lint extension icons
+# Drives the extension headlessly in Playwright's Chromium, with this checkout's native host; about
+# half a minute.
+test-extension: extension
+	uv sync -q
+	cd extension && for t in test/comment-box.ts test/conversation.ts; do \
+		node --experimental-strip-types --no-warnings $$t || exit 1; \
+	done
+
+.PHONY: test test-notion test-extension lint extension icons
 
 # The owner's copy of the skill.
 skill:

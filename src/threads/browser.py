@@ -8,6 +8,7 @@ since the pull came from no part of the page, so its thread is on none.
 """
 
 import json
+import os
 import subprocess
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -19,8 +20,8 @@ from threads.errors import ThreadsError, die
 from threads.native_messaging import read_message, write_message
 from threads.web import WebPageBackend
 
-# Where to look for pulled files.
-SEARCH_ROOT = Path.home() / "src"
+# Where to look for pulled files: `THREADS_SEARCH_ROOT` is for the extension's tests.
+SEARCH_ROOT = Path(os.environ.get("THREADS_SEARCH_ROOT") or Path.home() / "src")
 
 # How long an agent working on a comment can show no sign of work before it is silent: delta's
 # default comment-pulse-timeout, after which delta tui stops pulsing the thread.
