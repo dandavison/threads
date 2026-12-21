@@ -71,7 +71,9 @@ code or a test now makes plain, and anything that no longer matters.
   by ctx, or a post in two context repos, is refused: the native host can show one set of files.
 - Any other web page (`web.py`, `extension/src/web.ts`) is not pulled: the native host keeps a
   file for it, `pages/<host>/<path>.md`, in the repo of the conversation the side panel is in (the
-  repo of the last page in that tab that had threads, which the panel remembers while open). The
+  repo of the last page in that tab that had threads, which the panel remembers while open, or
+  else that of the tab that opened it, as a link opened in a new tab is, found again from the
+  opener's page). The
   file records each part commented on: its text with the text around it and a CSS selector, which
   must pick out one place on the page, and what the page showed there, for the agent. The thread is
   on the line quoting the part. This restores what domio (`~/src/domio`, the first prototype) did

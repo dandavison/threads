@@ -132,6 +132,7 @@ async function takeTab(): Promise<void> {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   tabId = tab?.id ?? null;
   if (tabId !== null) tellOpen(tabId);
+  if (tab) await joinOpenersConversation(tab);
   setUrl(tab?.url ?? null);
   await takeCompose();
 }
@@ -457,6 +458,22 @@ chrome.tabs.onUpdated.addListener((id, change) => {
 });
 
 window.addEventListener("resize", layout);
+
+/**
+ * Take the conversation of the tab that opened this one, as a link opened in a new tab is: the repo
+ * of its page's threads, or, if it has none, of the tab that opened it, and so on, a few tabs back.
+ * The page's own threads, if it has any, decide the conversation when they come.
+ */
+async function joinOpenersConversation(tab: chrome.tabs.Tab): Promise<void> {
+  let opener = tab.openerTabId;
+  for (let n = 0; opener !== undefined && conversation === null && n < 5; n++) {
+    const t = await chrome.tabs.get(opener).catch(() => null);
+    if (!t?.url) return;
+    // A page threads can't show, or one with no threads, says nothing of the conversation.
+    await host({ type: "threads", url: t.url }).catch(() => []);
+    opener = t.openerTabId;
+  }
+}
 
 /**
  * Tell the service worker that the panel is open on `tab`, for as long as it is, so that the
