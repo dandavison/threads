@@ -135,7 +135,7 @@ class Host:
         now = datetime.now(UTC)
         threads = []
         for t in shown["threads"]:
-            if t["path"] != path or t["subject"] != "line":
+            if t["kind"] != "line" or t["path"] != path:
                 continue
             line = t["line"]
             threads.append(

@@ -12,16 +12,14 @@ code or a test now makes plain, and anything that no longer matters.
 
 ## Handoff: where the work is
 
-- The browser comments depend on delta changes that are not merged: branch
-  `threads-cli-for-browser` of `~/src/delta-tui`, worktree
-  `~/worktrees/delta-tui/threads-cli-for-browser/delta-tui`. It adds `--message` to
-  `threads comment` and `threads reply`, and `threads show --json`, for workspace threads only.
-  It also makes what an agent is doing about a thread a derived state, in one function used by
-  delta tui's pulse and the JSON (`agent_work`): a message `waiting` to be given to an agent, or
-  an agent `working` on one, with when it last showed it was working. An agent's reply marks the
-  messages it was given done. The owner's `delta` is built from the branch, with `cargo build
-  --release --config 'patch.crates-io.delta-tui.path="<worktree>"'` in `~/src/delta`; rebuild it
-  after changing the branch. Don't merge it unless the owner asks.
+- The browser comments depend on delta-tui changes on its `main`, not yet in a published delta:
+  `threads comment` and `threads reply` with `--message`, and `threads show --json`, whose format
+  delta-tui defines in the `Shown` types (`src/threads/workspace.rs`) and its AGENTS.md allows
+  programs to read. What an agent is doing about a thread is derived in delta (`agent_work`): a
+  message `waiting` to be given to an agent, or an agent `working` on one, with when it last showed
+  it was working. The owner's `delta` is built with `cargo build --release --config
+  'patch.crates-io.delta-tui.path="/Users/dan/src/delta-tui"'` in `~/src/delta`; rebuild it after
+  delta-tui changes. Land delta-tui work with the land skill.
 - The extension has not been tried in Chrome yet. On Notion it assumes that every block has a
   `data-block-id`, that the page title's element has the page's id, and that alt-click doesn't
   clash with Notion's editor. On GitHub, its rule for finding a post's blocks was checked only
