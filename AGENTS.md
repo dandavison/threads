@@ -10,6 +10,28 @@ Keep this file true and short: after each change, rewrite what it made untrue, a
 new agent in this repo would need but could not learn from the code and tests. Remove anything the
 code or a test now makes plain, and anything that no longer matters.
 
+## Requirements
+
+- The extension must work alongside the owner's own Chrome extension, chrome-etc
+  (`~/src/chrome-etc`), on GitHub issue pages. It stays a separate extension; don't move its code
+  here. It changes those pages, so check any change to how threads reads or marks up GitHub's page
+  against what it does:
+  - it folds every post to its first lines when the page loads (vertically, and wide content
+    horizontally), by clipping the post: a thread on a folded part stays beside the post, marked
+    folded, until the post is unfolded;
+  - its full-width mode removes GitHub's sidebars;
+  - it draws a d2 code block as a diagram and hides the code block: the thread is beside the
+    diagram;
+  - it edits comments in place: double-click, a pencil button, Shift+Enter, and rich-text mode.
+
+  It uses Cmd+Shift+F, Cmd+Shift+W, Cmd+Shift+E and Cmd+Shift+P, and double-click and Shift+Enter
+  on a comment. threads uses Alt-click; don't take chrome-etc's keys or clicks.
+- A thread is placed on a part of the page only when the mapping is certain: otherwise it is listed
+  as not shown, and a comment is refused with an error saying what to do. Never place on a guess.
+- The side panel's look is minimal: keep it so.
+- delta is one interface to the threads, not their backbone. Agents are reached through delta's
+  messages for now; the owner plans a session inbox in `~/src/agent-tools` that would replace that.
+
 ## Handoff: where the work is
 
 - The browser comments depend on delta-tui changes on its `main`, not yet in a published delta:
@@ -20,22 +42,15 @@ code or a test now makes plain, and anything that no longer matters.
   it was working. The owner's `delta` is built with `cargo build --release --config
   'patch.crates-io.delta-tui.path="/Users/dan/src/delta-tui"'` in `~/src/delta`; rebuild it after
   delta-tui changes. Land delta-tui work with the land skill.
-- The extension has not been tried in Chrome yet. On Notion it assumes that every block has a
-  `data-block-id`, that the page title's element has the page's id, and that alt-click doesn't
-  clash with Notion's editor. On GitHub, its rule for finding a post's blocks was checked only
-  against the HTML GitHub serves for seven public delta issues, read with BeautifulSoup: every
-  post's blocks matched `blocks()`. The page as Chrome renders it, and with chrome-etc's changes,
-  is unchecked. Check these first if it misbehaves.
-- The owner's chrome-etc extension (`~/src/chrome-etc`) changes GitHub issue pages. It folds
-  every post to its first lines when the page loads (an element around the post that hides its
-  overflow): a thread on a folded part stays beside the post, marked folded, and is beside its
-  part once the post is unfolded. It draws d2 code blocks as diagrams, hiding the code block.
-  `extension/src/github.ts` and `content.ts` allow for both. An element that scrolls, as Notion's
-  page does, hides nothing: a part scrolled out of view keeps its place off the screen. The owner
-  keeps chrome-etc as a separate extension.
-- Threads live only in delta, on the pulled file: the extension never stores anything. The native
-  host finds a page's file by its URL's page in the `notion-url:` or `github-url:` frontmatter of
-  files under `~/src` (`rg`), and keeps the result only in memory while the side panel is open.
+- The owner uses the extension on Notion pages and GitHub issues. On Notion it relies on every
+  block having a `data-block-id`. On GitHub, its rule for finding a post's blocks matched
+  `blocks()` for every post of seven public delta issues, as GitHub serves them; check that first
+  if a GitHub thread is misplaced. An element that clips what overflows it folds a part out of
+  view; one that scrolls, as Notion's page does, hides nothing (`content.ts`, `placeOf`).
+- Threads live only in delta, on the pulled files: the extension never stores anything. The native
+  host finds a page's files by the page in the `notion-url:`, `github-url:` or (ctx's) `link:`
+  frontmatter of files under `~/src` (`rg`), and keeps the result only in memory while the side
+  panel is open.
 - A thread is on a line of the file. Alt-click gives an anchor, which the backend maps to a line
   of the pull's snapshot, and follows through edits since the pull; a line edited since the pull
   is on no part of the page, and the panel lists its thread as not shown. A Notion anchor is a
@@ -66,7 +81,8 @@ Never weaken a refusal to make something work; tell the owner what was refused a
 
 ## Working here
 
-- `make test`: unit tests, under a second. `make lint`: ruff and ty.
+- `make test`: unit tests, a few seconds. `make lint`: ruff and ty, and tsc and biome for the
+  extension.
 - `make test-notion`: creates and edits pages in Notion, about 15 minutes. Run it in the background
   and watch its output; piping it through `tail` shows nothing until it ends. Its pages go under
   "notion tests" in the owner's private page "Imported"; a test's page is archived if it passes.
