@@ -40,6 +40,8 @@ and remove what the code or a test now makes plain, or what no longer matters.
 - The side panel's look is minimal, with icons rather than words for its controls: keep it so.
 - Nothing here may depend on one agent harness: the owner uses Claude Code and Google Antigravity.
 - delta is one interface to the threads, not their backbone (see "Where this is going").
+- A delta user must be able to talk to an agent with nothing but delta tui and the agent: no other
+  process, not even one delta starts for them.
 - Be cautious about stored state (indexes, caches, registries): derive what can be derived, and
   ask the owner before adding state to save time.
 
@@ -168,15 +170,15 @@ Research on how to reach a running session (December 2026, with sources):
   serve` is an HTTP server shared by its TUI, web and IDE clients.
 - A2A is for agents calling remote agents, not a person's inbox; no coding agent serves it.
 
-The recommendation, not yet decided by the owner: a small host process as the session inbox. It
-starts or resumes an agent session over ACP (`claude-agent-acp` or `agy acp`, perhaps seeded with
-`ctx render`), takes prompts and cancels from every interface (the browser panel, delta tui,
-others), with what a comment is about (the page, its part, a file's line), and streams the agent's
-progress back to all of them. `listen`, progress comments, delta's messages and the inferred agent
-states would go. The decision it needs: the agent would then be hosted by that process, not by the
-owner's interactive `claude` or `agy` terminal, and the owner would talk to it through these
-interfaces, a terminal one among them. Next step if the owner agrees: prototype the host with both
-adapters, to check that a prompt sent mid-turn, and cancel, work in each.
+An option, not decided by the owner: a small host process as the session inbox. It starts or
+resumes an agent session over ACP (`claude-agent-acp` or `agy acp`, perhaps seeded with
+`ctx render`), takes prompts and cancels from the browser panel and other interfaces, with what a
+comment is about (the page, its part, a file's line), and streams the agent's progress back to all
+of them. The agent would then be hosted by that process, not by the owner's interactive `claude`
+or `agy` terminal. delta can't depend on it (see Requirements): delta tui must still reach an agent
+by itself, through delta's messages as now or as an ACP client itself. How delta and such a host
+would share one session is not worked out. Next step if the owner wants the host: prototype it
+with both adapters, to check that a prompt sent mid-turn, and cancel, work in each.
 
 Ideas discussed and not built, short of that:
 
