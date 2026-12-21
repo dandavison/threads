@@ -6,6 +6,9 @@ file's delta threads beside the parts of the page they came from, and starts and
 there. Each kind of page is a backend (`src/threads/backend.py`; `notion/`, `github/`). It is for
 the owner alone; there are no other users and no backwards compatibility to keep.
 
+This project is brainstorming by prototyping. Code that exists is not a reason to keep a design:
+rewriting is cheap, so propose the best design, and rewrite what stands in its way.
+
 Keep this file true and short: after each change, rewrite what it made untrue, and add only what a
 new agent in this repo would need but could not learn from the code and tests. Remove anything the
 code or a test now makes plain, and anything that no longer matters.
