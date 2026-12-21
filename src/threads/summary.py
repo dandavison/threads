@@ -2,9 +2,10 @@
 prose, then bullets under section headings, then the headings alone.
 
 The extension sends the page as a list of its blocks: an id, the HTML tag and the
-text of each. An agent, started for the request with the skill `summary.md` and
-the context of the conversation's repo, writes the levels; they are checked here,
-and the agent is told what was wrong and tries again. The summary is kept beside
+text of each. An agent, started for the request with the skill `summary.md`, writes
+the levels; they are checked here, and the agent is told what was wrong and tries
+again. The agent isn't given the context of the conversation's repo, which can be
+megabytes: too much for each summary. The summary is kept beside
 the page's file, with the blocks it was made from: it is shown only while the page
 has the same blocks.
 """
@@ -53,7 +54,7 @@ def summarize(page_file: Path, url: str, blocks: list[Block]) -> list[Level]:
     """Have an agent summarize the page, and keep the summary beside its file."""
     check_blocks(blocks)
     root, _ = files.worktree(page_file)
-    request = prompt(url, blocks, root)
+    request = prompt(url, blocks)
     asked = request
     error: ThreadsError | None = None
     for _ in range(TRIES):
@@ -75,31 +76,15 @@ def summarize(page_file: Path, url: str, blocks: list[Block]) -> list[Level]:
     die(f"The agent didn't write a summary that threads can show: {error}")
 
 
-def prompt(url: str, blocks: list[Block], root: Path) -> str:
+def prompt(url: str, blocks: list[Block]) -> str:
     # The skill without its frontmatter, which is for harnesses that load it as a skill.
     parts = [re.sub(r"\A---\n.*?\n---\n+", "", SKILL.read_text(), flags=re.DOTALL)]
-    if (root / "context.toml").is_file():
-        parts += ["# The conversation's context", render_context(root)]
     parts += [
         "# The page",
         url,
         "\n".join(f"{b['id']} {b['tag']}: {b['text']}" for b in blocks),
     ]
     return "\n\n".join(parts)
-
-
-def render_context(root: Path) -> str:
-    """The context of the conversation's repo, a ctx context repo."""
-    done = subprocess.run(
-        ["ctx", "render", "--dirty"],
-        cwd=root,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if done.returncode != 0:
-        die(f"Couldn't render the context of {root}: {done.stderr.strip()}")
-    return done.stdout
 
 
 def run_agent(prompt: str, cwd: Path) -> str:
@@ -116,7 +101,8 @@ def run_agent(prompt: str, cwd: Path) -> str:
     except FileNotFoundError:
         die("Couldn't start an agent: install the `agent` command")
     if done.returncode != 0:
-        die(f"The agent failed: {done.stderr.strip()[-500:]}")
+        last = done.stderr.strip().splitlines()[-1:] or ["it said nothing"]
+        die(f"The agent failed: {last[0]}")
     return done.stdout
 
 

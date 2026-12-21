@@ -45,7 +45,4 @@ The last level has the same form, with no bullets: `"bullets": []` in each secti
 Drop what isn't the page's content, such as navigation, cookie notices and
 footers, in level 1.
 
-If you are given the context of a conversation, it is what the reader is working
-on: let it decide what matters in the page, but summarize only what the page says.
-
 Answer with only the JSON object `{"levels": [level 1, level 2, …]}`.

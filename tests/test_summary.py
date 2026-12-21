@@ -4,6 +4,7 @@ changing the page."""
 
 import copy
 import json
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -212,3 +213,41 @@ def test_an_agent_that_never_writes_a_good_summary_is_refused(
         host.handle(
             {"type": "summarize", "url": URL, "blocks": BLOCKS, "repo": str(repo)}
         )
+
+
+def test_the_context_of_a_context_repo_is_not_given_to_the_agent(
+    page: tuple[Host, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A context repo's rendered context can be megabytes: too much for each summary."""
+    host, repo = page
+    (repo / "context.toml").write_text("")
+    prompts: list[str] = []
+
+    def agent(prompt: str, cwd: Path) -> str:
+        prompts.append(prompt)
+        return json.dumps({"levels": LEVELS})
+
+    monkeypatch.setattr(summary, "run_agent", agent)
+    host.handle({"type": "summarize", "url": URL, "blocks": BLOCKS, "repo": str(repo)})
+
+    [prompt] = prompts
+    assert "context" not in prompt.lower()
+
+
+def test_an_agent_that_fails_is_reported_in_one_line(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    traceback = (
+        'Traceback (most recent call last):\n  File "x.py", line 1\n'
+        "OSError: [Errno 7] Argument list too long: 'claude'\n"
+    )
+    monkeypatch.setattr(
+        summary.subprocess,
+        "run",
+        lambda *a, **k: subprocess.CompletedProcess(a, 1, "", traceback),
+    )
+    with pytest.raises(ThreadsError) as e:
+        summary.run_agent("Summarize", tmp_path)
+    assert str(e.value) == (
+        "The agent failed: OSError: [Errno 7] Argument list too long: 'claude'"
+    )

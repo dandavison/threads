@@ -137,8 +137,9 @@ and remove what the code or a test now makes plain, or what no longer matters.
   so on that have text, in the page's one `main` or `article`, or else its body (`summary.ts`).
 - The native host starts an agent for the request alone, without tools: the owner's
   `agent run`, with model `THREADS_SUMMARY_MODEL` (default `sonnet`), in the conversation's repo.
-  The prompt is the skill `src/threads/summary.md`, the repo's `ctx render --dirty` if it is a
-  context repo, and the blocks. `summary.py` checks the answer (known blocks, each level 30–70% of
+  The prompt is the skill `src/threads/summary.md` and the blocks, without the conversation's
+  context: agents-on-temporal's `ctx render` is 1.4 MB, too much for each summary, and more than
+  `agent run` can pass, since it gives the prompt to the harness as an argument. `summary.py` checks the answer (known blocks, each level 30–70% of
   the one before, the last only headings) and tells the agent what was wrong, up to three times.
   It took 14 s for a short page with `sonnet`. delta is not involved.
 - The summary is kept beside the page's file (`<page>.summary.json`) with the blocks it was made
