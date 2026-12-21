@@ -62,6 +62,16 @@ export type HostComment = {
   unfinished: boolean;
 };
 
+/**
+ * What an agent is doing about a thread: `waiting` to be given its latest comment, `working` on
+ * it, or `silent`, having shown no sign of work for ten minutes. delta can't tell an agent that
+ * stopped from one working without reporting progress.
+ */
+export type AgentState =
+  | { state: "waiting"; since: string }
+  | { state: "working"; since: string; progress: string | null }
+  | { state: "silent"; since: string };
+
 export type HostThread = {
   id: string;
   /** The line of the pulled file the thread is on, or null if delta can't find it. */
@@ -69,6 +79,8 @@ export type HostThread = {
   lineText: string | null;
   /** The part of the page the line came from, or null if the line was edited since the pull. */
   anchor: Anchor | null;
+  /** Null if no agent has a comment in the thread to answer. */
+  agent: AgentState | null;
   comments: HostComment[];
 };
 

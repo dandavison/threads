@@ -9,6 +9,7 @@ since the pull came from no part of the page, so its thread is on none.
 
 import json
 import subprocess
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, BinaryIO
 
@@ -19,6 +20,37 @@ from threads.native_messaging import read_message, write_message
 
 # Where to look for pulled files.
 SEARCH_ROOT = Path.home() / "src"
+
+# How long an agent working on a comment can show no sign of work before it is silent: delta's
+# default comment-pulse-timeout, after which delta tui stops pulsing the thread.
+SILENCE = timedelta(minutes=10)
+
+
+def agent_state(work: dict[str, Any] | None, now: datetime) -> dict[str, Any] | None:
+    """What an agent is doing about a thread, from what delta says (`threads show
+    --json`): None, or one of
+
+    - `waiting`, since a comment was sent, for an agent to be given it;
+    - `working` on it, since it was given it, with its latest `progress`;
+    - `silent` since it last showed it was working, for `SILENCE` or longer. delta
+      can't tell an agent that stopped from one that is working without writing
+      its progress.
+    """
+    match work:
+        case None:
+            return None
+        case {"state": "waiting", "since": str(since)}:
+            return {"state": "waiting", "since": since}
+        case {"state": "working", "since": str(since), "active": str(active)}:
+            if now - datetime.fromisoformat(active) >= SILENCE:
+                return {"state": "silent", "since": active}
+            return {
+                "state": "working",
+                "since": since,
+                "progress": work.get("progress"),
+            }
+        case _:
+            die(f"delta says an agent is doing something unknown: {work!r}")
 
 
 def find_pulled_file(url: str, root: Path) -> tuple[Backend, Path]:
@@ -100,6 +132,7 @@ class Host:
         lines = file.read_text().removesuffix("\n").split("\n")
         path = self.relative(file)
         shown = json.loads(self.delta(file, ["show", "--json"]))
+        now = datetime.now(UTC)
         threads = []
         for t in shown["threads"]:
             if t["path"] != path or t["subject"] != "line":
@@ -111,6 +144,7 @@ class Host:
                     "line": line,
                     "lineText": None if line is None else lines[line - 1],
                     "anchor": None if line is None else b.anchor_of_line(file, line),
+                    "agent": agent_state(t.get("agent"), now),
                     "comments": [
                         {
                             "id": c["id"],

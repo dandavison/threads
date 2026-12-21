@@ -16,7 +16,12 @@ code or a test now makes plain, and anything that no longer matters.
   `threads-cli-for-browser` of `~/src/delta-tui`, worktree
   `~/worktrees/delta-tui/threads-cli-for-browser/delta-tui`. It adds `--message` to
   `threads comment` and `threads reply`, and `threads show --json`, for workspace threads only.
-  The owner's `delta` is built from it; don't merge it unless the owner asks.
+  It also makes what an agent is doing about a thread a derived state, in one function used by
+  delta tui's pulse and the JSON (`agent_work`): a message `waiting` to be given to an agent, or
+  an agent `working` on one, with when it last showed it was working. An agent's reply marks the
+  messages it was given done. The owner's `delta` is built from the branch, with `cargo build
+  --release --config 'patch.crates-io.delta-tui.path="<worktree>"'` in `~/src/delta`; rebuild it
+  after changing the branch. Don't merge it unless the owner asks.
 - The extension has not been tried in Chrome yet. On Notion it assumes that every block has a
   `data-block-id`, that the page title's element has the page's id, and that alt-click doesn't
   clash with Notion's editor. On GitHub, its rule for finding a post's blocks was checked only
@@ -35,6 +40,9 @@ code or a test now makes plain, and anything that no longer matters.
   is on no part of the page, and the panel lists its thread as not shown. A Notion anchor is a
   block id. A GitHub anchor is a post, the index of a block in it, and the block's text, which
   must be similar to the pulled block's (`github/blocks.py`); GitHub's page has no line numbers.
+- The panel shows each thread's agent as delta says (`browser.agent_state`): waiting, working
+  (the card pulses), or silent after ten minutes without a sign of work. Neither delta nor threads
+  can tell an agent that stopped from one working without reporting progress.
 - Agents answer browser comments with the delta skill: `delta tui threads listen --workspace` in
   the repo of the pulled file.
 - The owner skips browser tests for now: chrome-etc's Playwright tests are thought to be broken.

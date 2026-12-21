@@ -6,6 +6,7 @@
   --border: #e8eaed;
   --accent: rgb(234 179 8);
   --error: #c62828;
+  --pulse: rgb(147 51 234);
   color-scheme: light dark;
 }
 
@@ -17,6 +18,7 @@
     --muted: #8b929a;
     --border: #33353a;
     --error: #ef9a9a;
+    --pulse: rgb(192 132 252);
   }
 }
 
@@ -57,6 +59,32 @@ body {
   box-shadow:
     0 0 0 1px var(--border),
     0 4px 14px rgb(0 0 0 / 0.08);
+}
+
+/* An agent is working on the thread: as delta tui does, every 2 seconds. */
+.card.pulsing {
+  animation: pulse 2s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    border-color: var(--pulse);
+    box-shadow: 0 0 0 1px var(--pulse);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card.pulsing {
+    animation: none;
+    border-color: var(--pulse);
+  }
+}
+
+.status {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 11px;
+  font-style: italic;
 }
 
 .quote {

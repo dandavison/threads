@@ -190,12 +190,13 @@ function render(): void {
   }
   for (const item of items) {
     const card = cards.get(item.id) ?? createCard(item.id);
-    const key = JSON.stringify([item.thread?.comments, item.quote]);
+    const key = JSON.stringify([item.thread?.comments, item.thread?.agent, item.quote]);
     if (key !== card.key) {
       card.content.replaceChildren(...cardContent(item.thread, item.quote));
       card.key = key;
     }
     card.el.classList.toggle("active", item.id === active);
+    card.el.classList.toggle("pulsing", item.thread?.agent?.state === "working");
     card.input.hidden = item.id !== active;
   }
   empty.textContent =
@@ -247,6 +248,12 @@ function cardContent(thread: HostThread | null, quote: string): HTMLElement[] {
     );
     comment.append(meta, div("body", c.body));
     nodes.push(comment);
+  }
+  const agent = thread?.agent;
+  if (agent?.state === "waiting") {
+    nodes.push(div("status", "Waiting for an agent"));
+  } else if (agent?.state === "silent") {
+    nodes.push(div("status", `No word from the agent since ${formatTime(agent.since)}`));
   }
   return nodes;
 }
