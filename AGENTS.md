@@ -78,6 +78,9 @@ code or a test now makes plain, and anything that no longer matters.
   must pick out one place on the page, and what the page showed there, for the agent. The thread is
   on the line quoting the part. This restores what domio (`~/src/domio`, the first prototype) did
   before threads moved onto delta.
+- A link's right-click menu has "Add this link to the threads conversation": it starts the linked
+  page's file in the tab's conversation, so that the page finds the conversation from any tab,
+  window or Chrome profile (the owner reads Hacker News in one profile and GitHub in another).
 - Alt-i does what Alt-click does, on the selection's part or the part under the pointer, as `i`
   comments in delta tui.
 - The toolbar button and Alt-T (the manifest's `_execute_action`) show or hide the side panel for

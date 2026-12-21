@@ -9,8 +9,10 @@ import {
   type HostRequest,
   type HostResponse,
   type HostThread,
+  type LinkReady,
   type Positions,
   type TakeCompose,
+  type TakeLink,
   type ToContent,
 } from "./messages";
 import { NOTION_HOSTS } from "./site";
@@ -135,6 +137,7 @@ async function takeTab(): Promise<void> {
   if (tab) await joinOpenersConversation(tab);
   setUrl(tab?.url ?? null);
   await takeCompose();
+  await takeLink();
 }
 
 function setUrl(next: string | null): void {
@@ -427,9 +430,35 @@ function formatTime(iso: string): string {
     : d.toLocaleDateString([], { month: "short", day: "numeric" });
 }
 
-chrome.runtime.onMessage.addListener((message: FromContent | ComposeReady, sender) => {
+/** Add the link the person chose "Add this link…" for, if any, to the panel's conversation. */
+async function takeLink(): Promise<void> {
+  if (tabId === null) return;
+  const request: TakeLink = { type: "takeLink", tabId };
+  const link = (await chrome.runtime.sendMessage(request)) as string | null;
+  if (!link) return;
+  await host({ type: "attach", url: link, repo: conversation });
+  showNotice(`Added ${link} to the conversation in ${conversation?.split("/").at(-1)}`);
+}
+
+const notice = document.getElementById("notice") as HTMLElement;
+let noticeTimer = 0;
+
+function showNotice(text: string): void {
+  notice.textContent = text;
+  notice.hidden = false;
+  clearTimeout(noticeTimer);
+  noticeTimer = window.setTimeout(() => {
+    notice.hidden = true;
+  }, 4000);
+}
+
+chrome.runtime.onMessage.addListener((message: FromContent | ComposeReady | LinkReady, sender) => {
   if (message.type === "composeReady") {
     if (message.tabId === tabId) void attempt(takeCompose);
+    return;
+  }
+  if (message.type === "linkReady") {
+    if (message.tabId === tabId) void attempt(takeLink);
     return;
   }
   if (sender.tab?.id !== tabId) return;

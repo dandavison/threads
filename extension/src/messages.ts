@@ -53,6 +53,12 @@ export type TakeCompose = { type: "takeCompose"; tabId: number };
 /** Sent by the service worker to the side panel. */
 export type ComposeReady = { type: "composeReady"; tabId: number };
 
+/** Sent by the side panel to the service worker; the response is a link's URL or null. */
+export type TakeLink = { type: "takeLink"; tabId: number };
+
+/** Sent by the service worker to the side panel: a link to add to its conversation waits. */
+export type LinkReady = { type: "linkReady"; tabId: number };
+
 /** The id of the thread being composed. */
 export const DRAFT = "draft";
 
@@ -64,7 +70,9 @@ export type HostRequest =
    * threads yet gets its file.
    */
   | { type: "comment"; url: string; anchor: Anchor; body: string; repo: string | null }
-  | { type: "reply"; url: string; threadId: string; body: string };
+  | { type: "reply"; url: string; threadId: string; body: string }
+  /** Add a link to the conversation in `repo`, so that its page finds it from anywhere. */
+  | { type: "attach"; url: string; repo: string | null };
 
 export type HostComment = {
   id: string;

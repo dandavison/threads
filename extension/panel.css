@@ -255,10 +255,25 @@ textarea:focus {
   color: var(--muted);
 }
 
+#notice[hidden],
 #empty[hidden],
 #orphans[hidden],
 #error[hidden] {
   display: none;
+}
+
+#notice {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1;
+  padding: 6px 12px;
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
 #error {
