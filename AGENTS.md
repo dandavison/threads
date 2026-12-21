@@ -100,8 +100,9 @@ and remove what the code or a test now makes plain, or what no longer matters.
   window or Chrome profile. The owner reads Hacker News in one Chrome profile and GitHub in
   another, and an extension can't open a tab in another profile.
 - The panel shows what an agent is doing about each thread, as delta derives it
-  (`browser.agent_state`): waiting for an agent to be given the comment, working (the card
-  pulses), or silent after ten minutes without a sign of work. Nothing can tell an agent that
+  (`browser.agent_state`): from the comment until the agent replies (waiting for an agent to be
+  given it, then working) the card pulses and has no reply box; after ten minutes without a sign
+  of work it says the agent is silent. Nothing can tell an agent that
   stopped from one working without reporting progress.
 - The panel's listening icon is lit while an agent listens in the conversation's repo, and its
   tooltip says which agent, in which tmux session, window and pane, since when (`listeners.py`).

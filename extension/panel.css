@@ -298,6 +298,10 @@ textarea:focus {
   border-color: var(--muted);
 }
 
+textarea[hidden] {
+  display: none;
+}
+
 .card > div:empty + textarea {
   margin-top: 0;
 }

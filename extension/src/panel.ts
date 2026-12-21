@@ -333,8 +333,11 @@ function render(): void {
     }
     card.el.classList.toggle("active", item.id === active);
     card.el.classList.toggle("collapsed", collapsed.has(item.id));
-    card.el.classList.toggle("pulsing", item.thread?.agent?.state === "working");
-    card.input.hidden = item.id !== active;
+    // From the comment until the agent replies, the card pulses, and has no reply box.
+    const state = item.thread?.agent?.state;
+    const awaiting = state === "waiting" || state === "working";
+    card.el.classList.toggle("pulsing", awaiting);
+    card.input.hidden = item.id !== active || awaiting;
   }
   ({ text: empty.textContent, title: empty.title } = emptyText());
   empty.hidden = items.length > 0;
@@ -409,9 +412,7 @@ function cardContent(thread: HostThread | null, quote: string): HTMLElement[] {
     nodes.push(div("summary", replies > 0 ? `${opening} · ${replies} more` : opening));
   }
   const agent = thread?.agent;
-  if (agent?.state === "waiting") {
-    nodes.push(div("status", "Waiting for an agent"));
-  } else if (agent?.state === "silent") {
+  if (agent?.state === "silent") {
     nodes.push(div("status", `No word from the agent since ${formatTime(agent.since)}`));
   }
   return nodes;

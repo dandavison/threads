@@ -101,8 +101,10 @@ try {
     "the comment written on the page is a thread in the panel, its Markdown rendered",
   );
   check(
-    (await panel.textContent(card))?.includes("Waiting for an agent") === true,
-    "the panel says the comment waits for an agent",
+    (await panel.$(`${card}.pulsing`)) !== null &&
+      !(await panel.isVisible(`${card} textarea`)) &&
+      !(await panel.textContent(card))?.includes("Waiting"),
+    "while the comment waits for an agent, the card pulses with no reply box, and says nothing",
   );
   const [shown] = JSON.parse(delta(["show", "--json"])).threads;
   check(shown?.path === "pages/example.com/article.md", "the thread is in the page's file");
@@ -127,6 +129,10 @@ try {
   check(
     (await panel.$(`${card}.pulsing`)) === null && (await panel.$(`${card} strong`)) !== null,
     "the agent's reply is shown, and the card stops pulsing",
+  );
+  check(
+    await panel.isVisible(`${card} textarea`),
+    "once the agent has replied, the card has a reply box",
   );
 
   await page.reload();
