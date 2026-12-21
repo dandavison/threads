@@ -298,6 +298,14 @@ function cardContent(thread: HostThread | null, quote: string): HTMLElement[] {
     comment.append(meta, markdown("body", c.body));
     nodes.push(comment);
   }
+  const comments = thread?.comments ?? [];
+  const first = comments[0];
+  if (first) {
+    // What a folded card shows: the start of the first comment, after the words it quotes.
+    const opening = first.body.replace(/^>.*$/gm, "").trim().split("\n")[0] ?? "";
+    const replies = comments.length - 1;
+    nodes.push(div("summary", replies > 0 ? `${opening} · ${replies} more` : opening));
+  }
   const agent = thread?.agent;
   if (agent?.state === "waiting") {
     nodes.push(div("status", "Waiting for an agent"));
@@ -447,6 +455,34 @@ function showNotice(text: string): void {
     notice.hidden = true;
   }, 4000);
 }
+
+// Fold every card to a line, but the active one: the person's choice, kept in this browser.
+const foldButton = document.getElementById("fold") as HTMLButtonElement;
+
+function setFolded(folded: boolean): void {
+  document.body.classList.toggle("folded", folded);
+  foldButton.textContent = folded ? "Unfold" : "Fold";
+  try {
+    localStorage.setItem("folded", folded ? "1" : "");
+  } catch {
+    // Without storage, the choice lasts until the panel closes.
+  }
+  layout();
+}
+
+foldButton.addEventListener("click", () => {
+  setFolded(!document.body.classList.contains("folded"));
+});
+
+setFolded(
+  (() => {
+    try {
+      return localStorage.getItem("folded") === "1";
+    } catch {
+      return false;
+    }
+  })(),
+);
 
 chrome.runtime.onMessage.addListener((message: FromContent | ComposeReady | LinkReady, sender) => {
   if (message.type === "composeReady") {

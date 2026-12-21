@@ -93,6 +93,48 @@ body {
   font-style: italic;
 }
 
+/* Folded: every card but the active one shows its quote and the start of its first comment. */
+.summary {
+  display: none;
+}
+
+body.folded .card:not(.active) > div > :not(.quote, .summary, .status) {
+  display: none;
+}
+
+body.folded .card:not(.active) .summary {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+body.folded .card:not(.active) {
+  padding-block: 6px;
+  cursor: pointer;
+}
+
+#fold {
+  position: fixed;
+  top: 4px;
+  right: 8px;
+  z-index: 2;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--muted);
+  font:
+    11px system-ui,
+    -apple-system,
+    sans-serif;
+  cursor: pointer;
+}
+
+#fold:hover {
+  color: var(--fg);
+}
+
 .status {
   margin-top: 8px;
   color: var(--muted);
