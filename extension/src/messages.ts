@@ -7,18 +7,15 @@
  */
 export type Anchor = Record<string, unknown>;
 
-/** A thread the person has started on a part of the page but not yet written the first comment of. */
 /**
  * A thread the person has started on a part of the page but not yet written the first comment of:
  * on the whole part, whose text is `text`, or on the words of it they selected, `quote`.
  */
-/** A thread the person started on the page: `body` is the first comment, written on the page. */
 export type Compose = {
   url: string;
   anchor: Anchor;
   text: string;
   quote: string | null;
-  body: string;
 };
 
 /**

@@ -291,7 +291,7 @@ function hideOutline(): void {
 }
 
 function partAt(target: EventTarget | null): { anchor: Anchor; element: Element } | null {
-  if (!(target instanceof Element) || composer?.contains(target)) return null;
+  if (!(target instanceof Element)) return null;
   return site()?.partAt(target) ?? null;
 }
 
@@ -333,14 +333,12 @@ function selectedIn(element: Element): string | null {
 }
 
 /**
- * Start a thread on a part of the page, about the words selected in it, if any: ask for its first
- * comment in a box on the page, beside `at`, since only the page has the keyboard (Chrome gives a
- * side panel no way to take it). The box is a plain text field, not in a shadow root, so that other
- * scripts on the page, such as chrome-etc's keys on GitHub, see that the person is typing.
+ * Start a thread on a part of the page, about the words selected in it, if any. Its card, with a box
+ * for its first comment, is in the side panel; the person clicks the box to write in it, since
+ * Chrome gives a side panel no way to take the keyboard from the page.
  */
-function compose(part: { anchor: Anchor; element: Element }, at: { x: number; y: number }): void {
+function compose(part: { anchor: Anchor; element: Element }): void {
   hideOutline();
-  closeComposer();
   const s = site();
   const shown = s ? text(s, part.element) : "";
   const quote = selectedIn(part.element);
@@ -349,60 +347,7 @@ function compose(part: { anchor: Anchor; element: Element }, at: { x: number; y:
   const anchor =
     s === web ? { ...part.anchor, context: contextOf(part.element, quote) } : part.anchor;
   CSS.highlights.set("threads-active", new Highlight(...ranges(part.element, quote)));
-
-  const box = document.createElement("textarea");
-  box.rows = 3;
-  box.placeholder = "Comment: Enter to send, Shift-Enter for a new line, Esc to cancel";
-  box.style.cssText = [
-    "all: initial",
-    "position: fixed",
-    `left: ${Math.max(8, Math.min(at.x, innerWidth - 348))}px`,
-    `top: ${Math.max(8, Math.min(at.y + 12, innerHeight - 100))}px`,
-    "z-index: 2147483647",
-    "box-sizing: border-box",
-    "width: 340px",
-    "padding: 8px 10px",
-    "border: 1px solid rgb(0 0 0 / 0.15)",
-    "border-radius: 8px",
-    "background: Canvas",
-    "color: CanvasText",
-    "color-scheme: light dark",
-    "box-shadow: 0 4px 16px rgb(0 0 0 / 0.15)",
-    "font: 13px/1.45 system-ui, -apple-system, sans-serif",
-    "resize: vertical",
-  ]
-    .map((d) => `${d} !important`)
-    .join(";");
-  // The page's own keys stay out of the box.
-  for (const type of ["keydown", "keypress", "keyup"]) {
-    box.addEventListener(type, (e) => e.stopPropagation());
-  }
-  box.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      closeComposer();
-    } else if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
-      e.preventDefault();
-      const body = box.value.trim();
-      if (!body) return;
-      closeComposer();
-      send({ type: "compose", url: location.href, anchor, text: shown, quote, body });
-    }
-  });
-  box.addEventListener("blur", () => {
-    if (!box.value.trim()) closeComposer();
-  });
-  composer = box;
-  document.documentElement.append(box);
-  box.focus();
-}
-
-/** The box the person is writing a thread's first comment in, if open. */
-let composer: HTMLTextAreaElement | null = null;
-
-function closeComposer(): void {
-  composer?.remove();
-  composer = null;
-  highlight();
+  send({ type: "compose", url: location.href, anchor, text: shown, quote });
 }
 
 // Alt-i, as `i` comments in delta tui: on the part the selection is in, or else the part under the
@@ -411,8 +356,6 @@ document.addEventListener(
   "keydown",
   (e) => {
     if (!e.altKey || e.metaKey || e.ctrlKey || e.code !== "KeyI") return;
-    // Alt-i while writing a comment types a character in it.
-    if (composer && document.activeElement === composer) return;
     const sel = getSelection();
     const selected = sel && !sel.isCollapsed && sel.rangeCount ? sel.getRangeAt(0) : null;
     const container = selected?.commonAncestorContainer;
@@ -426,8 +369,7 @@ document.addEventListener(
     e.preventDefault();
     e.stopImmediatePropagation();
     selection = selected?.cloneRange() ?? null;
-    const r = (selected ?? part.element).getBoundingClientRect();
-    compose(part, { x: r.left, y: r.bottom });
+    compose(part);
   },
   true,
 );
@@ -440,7 +382,7 @@ document.addEventListener(
     if (e.altKey) {
       e.preventDefault();
       e.stopImmediatePropagation();
-      compose(part, { x: e.clientX, y: e.clientY });
+      compose(part);
       return;
     }
     const thread = [...parts].find(([id, element]) => id !== DRAFT && element === part.element);

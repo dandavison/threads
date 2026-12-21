@@ -46,14 +46,22 @@ try {
   });
   const panel = await context.newPage();
   await panel.goto(`chrome-extension://${EXTENSION_ID}/panel.html?tab=${tabId}`);
-  await panel.waitForFunction(() =>
-    document.getElementById("empty")?.textContent?.includes("Alt-click"),
-  );
+  await panel.waitForFunction(() => document.getElementById("empty")?.title.includes("Alt-click"));
 
   await page.bringToFront();
-  await page.click("#second", { modifiers: ["Alt"] });
-  await page.keyboard.type("Why is it **durable**?");
-  await page.keyboard.press("Enter");
+  check(
+    !(await panel.textContent("#empty"))?.includes("Alt-click"),
+    "the panel says how to comment in a tooltip, not in its text",
+  );
+  /** Alt-click a part of the page, and write the thread's first comment in the panel. */
+  const comment = async (part: string, body: string) => {
+    await page.bringToFront();
+    await page.click(part, { modifiers: ["Alt"] });
+    await panel.click('.card textarea[placeholder="Comment"]');
+    await panel.keyboard.type(body);
+    await panel.keyboard.press("Enter");
+  };
+  await comment("#second", "Why is it **durable**?");
 
   const card = ".card";
   await panel.waitForSelector(`${card} strong`, { timeout: 15000 });
@@ -119,13 +127,15 @@ try {
   check((await panel.$(`${card}.collapsed`)) === null, "a click on a folded card unfolds it");
 
   // A comment on an image: the image is saved beside the page's file, for the agent to look at.
-  await page.bringToFront();
-  await page.click("#table", { modifiers: ["Alt"] });
-  await page.keyboard.type("What does this table say?");
-  await page.keyboard.press("Enter");
-  await panel.waitForFunction(() => document.querySelectorAll(".card").length === 2, undefined, {
-    timeout: 15000,
-  });
+  await comment("#table", "What does this table say?");
+  // The new thread's card replaces its draft's once the comment is sent.
+  await panel.waitForFunction(
+    () =>
+      document.querySelectorAll(".card").length === 2 &&
+      !document.querySelector('.card textarea[placeholder="Comment"]:not([hidden])'),
+    undefined,
+    { timeout: 15000 },
+  );
   const file = fs.readFileSync(path.join(repo, "pages", "example.com", "article.md"), "utf8");
   const saved = /^!\[A table\]\((article\/[0-9a-f]+\.png)\)$/m.exec(file)?.[1];
   check(

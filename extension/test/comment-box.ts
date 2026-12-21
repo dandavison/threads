@@ -1,6 +1,8 @@
-// Alt-click or Alt-i on a web page opens a box on the page for a thread's first comment, with the
-// keyboard in it: Chrome gives the side panel no way to take the keyboard from the page.
+// Alt-click or Alt-i on a web page starts a thread in the side panel, with a box there for its
+// first comment. Chrome gives the panel no way to take the keyboard from the page, so the person
+// clicks the box to write in it.
 
+import { EXTENSION_ID } from "./host.ts";
 import { check, finish, launch } from "./launch.ts";
 
 const URL = "https://example.com/article";
@@ -16,34 +18,43 @@ try {
   const page = await context.newPage();
   await page.route(URL, (route) => route.fulfill({ contentType: "text/html", body: PAGE }));
   await page.goto(URL);
-  // Keys the page itself hears while the person writes in the box.
-  await page.evaluate(() => {
-    (window as unknown as { heard: number }).heard = 0;
-    document.addEventListener("keydown", () => {
-      (window as unknown as { heard: number }).heard++;
-    });
+  const [worker] = context.serviceWorkers();
+  const tabId = await worker?.evaluate(
+    async (url) => (await chrome.tabs.query({ url }))[0]?.id,
+    URL,
+  );
+  await worker?.evaluate(() => {
+    chrome.sidePanel.open = async () => {};
   });
-  const box = 'textarea[placeholder^="Comment"]';
-  const focused = () =>
-    page.evaluate((s) => document.activeElement === document.querySelector(s), box);
+  const panel = await context.newPage();
+  await panel.goto(`chrome-extension://${EXTENSION_ID}/panel.html?tab=${tabId}`);
+  await page.bringToFront();
+
+  const box = '.card textarea[placeholder="Comment"]';
+  const draft = async () => {
+    await panel.waitForSelector(box, { timeout: 5000 }).catch(() => null);
+    return panel.isVisible(box);
+  };
 
   await page.click("#second", { modifiers: ["Alt"] });
-  check(await page.isVisible(box), "alt-click opens a comment box");
-  check(await focused(), "the comment box has the keyboard");
-  // Pressing Alt for the click was a key the page heard, before the box opened.
-  await page.evaluate(() => {
-    (window as unknown as { heard: number }).heard = 0;
-  });
-  await page.keyboard.type("Really?");
-  check((await page.inputValue(box)) === "Really?", "typing goes into the box");
+  check(await draft(), "alt-click starts a thread in the panel, with a box for its first comment");
+  check((await page.$("textarea")) === null, "no comment box opens on the page");
   check(
-    (await page.evaluate(() => (window as unknown as { heard: number }).heard)) === 0,
-    "the page doesn't hear the keys typed in the box",
+    (await panel.textContent(".card .quote"))?.includes("Agents need durable execution") === true,
+    "the thread's card shows the part of the page it is on",
   );
-  await page.keyboard.press("Escape");
-  check((await page.$(box)) === null, "Esc closes the box");
+  check(
+    ((await panel.getAttribute(box, "title")) ?? "").includes("Enter"),
+    "the box says how to send in a tooltip",
+  );
+  await panel.click(box);
+  await panel.keyboard.type("Really?");
+  check((await panel.inputValue(box)) === "Really?", "typing in the box writes the comment");
+  await panel.keyboard.press("Escape");
+  check(!(await panel.isVisible(box)), "Esc cancels the thread");
 
   // Select some words, then move the pointer away: Alt-i comments on the selection.
+  await page.bringToFront();
   await page.evaluate(() => {
     const text = document.querySelector("#first")?.firstChild as Text;
     const range = document.createRange();
@@ -54,15 +65,19 @@ try {
   });
   await page.mouse.move(5, 700);
   await page.keyboard.press("Alt+KeyI");
-  check(await page.isVisible(box), "Alt-i opens a comment box for the selection");
-  check(await focused(), "the comment box from Alt-i has the keyboard");
-  await page.keyboard.press("Escape");
+  check(
+    (await draft()) && (await panel.textContent(".card .quote"))?.trim() === "Durable",
+    "Alt-i starts a thread on the selection",
+  );
+  await panel.click(box);
+  await panel.keyboard.press("Escape");
 
   // Alt-i with the pointer over a part, and nothing selected.
+  await page.bringToFront();
   await page.evaluate(() => getSelection()?.removeAllRanges());
   await page.hover("#second");
   await page.keyboard.press("Alt+KeyI");
-  check(await page.isVisible(box), "Alt-i opens a comment box for the part under the pointer");
+  check(await draft(), "Alt-i starts a thread on the part under the pointer");
 } finally {
   await context.close();
 }

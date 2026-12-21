@@ -167,14 +167,20 @@ function isPulled(u: string): boolean {
   );
 }
 
-/** What the panel says when the page has no threads. */
-function emptyText(): string {
-  if (!url || !isSupported(url)) return "threads works on web pages";
-  if (isPulled(url)) return "Alt-click or Alt-i the page to comment";
+/**
+ * What the panel says when the page has no threads: what it is, with how to comment in a tooltip.
+ */
+function emptyText(): { text: string; title: string } {
+  if (!url || !isSupported(url)) return { text: "Not a web page", title: "" };
+  if (isPulled(url)) return { text: "", title: "Alt-click or Alt-i the page to comment" };
   if (conversation === null) {
-    return "Comment on a pulled page in this tab first, to choose the agent you talk to";
+    return {
+      text: "No conversation",
+      title: "Comment on a pulled page in this tab first, to choose the agent you talk to",
+    };
   }
-  return `Alt-click or Alt-i the page to talk to the agent in ${conversation.split("/").at(-1)}`;
+  const name = conversation.split("/").at(-1) ?? conversation;
+  return { text: name, title: `Alt-click or Alt-i the page to talk to the agent in ${name}` };
 }
 
 /**
@@ -240,7 +246,7 @@ async function takeCompose(): Promise<void> {
   if (!compose) return;
   if (!samePage(compose.url, url)) setUrl(compose.url);
   draft = compose;
-  await submit(DRAFT, compose.body);
+  setActive(DRAFT);
 }
 
 /** The words a thread is on: those its first comment starts by quoting, if it does. */
@@ -321,7 +327,7 @@ function render(): void {
     card.el.classList.toggle("pulsing", item.thread?.agent?.state === "working");
     card.input.hidden = item.id !== active;
   }
-  empty.textContent = emptyText();
+  ({ text: empty.textContent, title: empty.title } = emptyText());
   empty.hidden = items.length > 0;
   layout();
 }
@@ -333,6 +339,7 @@ function createCard(id: string): Card {
   const input = document.createElement("textarea");
   input.rows = 1;
   input.placeholder = id === DRAFT ? "Comment" : "Reply";
+  input.title = "Enter to send, Shift-Enter for a new line, Esc to cancel";
   input.addEventListener("input", () => {
     input.style.height = "auto";
     input.style.height = `${input.scrollHeight}px`;

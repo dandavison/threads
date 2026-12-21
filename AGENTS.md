@@ -107,11 +107,15 @@ and remove what the code or a test now makes plain, or what no longer matters.
 ### The extension
 
 - Alt-click, or Alt-i on the selection's part or the part under the pointer (as `i` comments in
-  delta tui), opens a box on the page for the thread's first comment. Enter sends, Shift-Enter is
-  a new line, Esc cancels. The box is on the page because Chrome gives a side panel no way to take
-  the keyboard from the page: focusing a box in the panel, even after `window.focus()`, left
-  typing going to the page. The box is a plain text field, not in a shadow root, so that
-  chrome-etc's keys see the person is typing.
+  delta tui), starts a thread with a card in the side panel, with a box for its first comment.
+  Enter sends, Shift-Enter is a new line, Esc cancels. The person clicks the box to type: Chrome
+  gives a side panel no way to take the keyboard from the page (focusing the box, even after
+  `window.focus()`, leaves typing going to the page). The owner wants the box in the panel, not on
+  the page, though the page has the keyboard. Forwarding the page's
+  keys to the panel's box is possible, but fragile with IME and dead keys and next to chrome-etc's
+  keys.
+- The panel's visible text says what things are, never how to use them: hints go in tooltips
+  (the owner's rule).
 - The toolbar button and Alt-T (the manifest's `_execute_action`) show or hide the side panel for
   the tab. Chrome opens a side panel only in response to the person's click or key, so the panel
   can't open by itself when a page has threads; the owner thinks that would be annoying anyway.

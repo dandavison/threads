@@ -88,9 +88,7 @@ try {
   });
   const panel = await context.newPage();
   await panel.goto(`chrome-extension://${EXTENSION_ID}/panel.html?tab=${tabId}`);
-  await panel.waitForFunction(() =>
-    document.getElementById("empty")?.textContent?.includes("Alt-click"),
-  );
+  await panel.waitForFunction(() => document.getElementById("empty")?.title.includes("Alt-click"));
   const original = await page.content();
 
   /** The text the page shows, as a reader sees it: innerText leaves out hidden text. */
