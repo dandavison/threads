@@ -48,9 +48,7 @@ function toggleCollapsed(id: string): void {
 }
 
 const SVG = "http://www.w3.org/2000/svg";
-/** Two chevrons closing on a line: fold every card. */
-const FOLD_ALL = ["M7 4l5 5 5-5", "M7 20l5-5 5 5", "M4 12h16"];
-/** A chevron: down when the card is open, right when folded. */
+/** A chevron: down when a card is open, right when folded; also the icon that folds every card. */
 const CHEVRON = ["M6 9l6 6 6-6"];
 
 function icon(paths: string[]): SVGSVGElement {
@@ -541,7 +539,7 @@ function showNotice(text: string): void {
 
 // The fold-all icon folds every card; each card's own chevron, or its quote, folds or unfolds it.
 const foldButton = document.getElementById("fold") as HTMLButtonElement;
-foldButton.append(icon(FOLD_ALL));
+foldButton.append(icon(CHEVRON));
 foldButton.addEventListener("click", () => {
   for (const id of cards.keys()) collapsed.add(id);
   render();
