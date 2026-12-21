@@ -1,6 +1,6 @@
 // The side panel: a column of comment threads, each beside the part of the page it is on.
 
-import { markdown } from "./markdown";
+import { markdown, markdownLine } from "./markdown";
 import {
   type Compose,
   type ComposeReady,
@@ -251,7 +251,9 @@ function createCard(id: string): Card {
 function cardContent(thread: HostThread | null, quote: string): HTMLElement[] {
   const nodes: HTMLElement[] = [];
   const q = quote.replace(/\s+/g, " ").trim();
-  if (q) nodes.push(div("quote", q));
+  // A thread's quote is the line of the file it is on, which is Markdown; a new thread's is the
+  // text of the page.
+  if (q) nodes.push(thread ? markdownLine("quote", q) : div("quote", q));
   for (const c of thread?.comments ?? []) {
     const comment = div(c.unfinished ? "comment progress" : "comment");
     const meta = div("meta");

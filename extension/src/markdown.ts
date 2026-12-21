@@ -12,6 +12,22 @@ export function markdown(className: string, text: string): HTMLElement {
   const el = document.createElement("div");
   el.className = className;
   el.innerHTML = DOMPurify.sanitize(marked.parse(text, { async: false }));
+  return finish(el);
+}
+
+/**
+ * A line of Markdown, such as the line of a file a thread is on, as one line of text: without the
+ * marker of the list item, heading or quote it starts, and with its emphasis, code and links.
+ */
+export function markdownLine(className: string, line: string): HTMLElement {
+  const el = document.createElement("div");
+  el.className = className;
+  const text = line.replace(/^\s*(?:(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?|#{1,6}\s+|>\s?)+/, "");
+  el.innerHTML = DOMPurify.sanitize(marked.parseInline(text, { async: false }));
+  return finish(el);
+}
+
+function finish(el: HTMLElement): HTMLElement {
   for (const code of el.querySelectorAll<HTMLElement>("pre code")) {
     // A code block in a language highlight.js doesn't know, such as d2, is left as it is.
     const language = /\blanguage-(\S+)/.exec(code.className)?.[1];
