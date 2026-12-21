@@ -129,6 +129,26 @@ try {
     { timeout: 15000 },
   );
   check(true, "the thread is still there after the page reloads");
+
+  // Folding: a card's chevron folds it to a line and back; the fold-all icon folds every card, and
+  // a click anywhere on a folded card unfolds it.
+  const shows = (selector: string) => panel.isVisible(selector);
+  await panel.click(`${card} .chevron`);
+  check(
+    (await panel.$(`${card}.collapsed`)) !== null &&
+      !(await shows(`${card} .body`)) &&
+      (await shows(`${card} .summary`)),
+    "a card's chevron folds it to its quote and the start of its first comment",
+  );
+  await panel.click(`${card} .chevron`);
+  check(
+    (await panel.$(`${card}.collapsed`)) === null && (await shows(`${card} .body`)),
+    "the chevron unfolds it again",
+  );
+  await panel.click("#fold");
+  check((await panel.$(`${card}.collapsed`)) !== null, "the fold-all icon folds every card");
+  await panel.click(`${card} .summary`);
+  check((await panel.$(`${card}.collapsed`)) === null, "a click on a folded card unfolds it");
 } finally {
   await context.close();
   fs.rmSync(tmp, { recursive: true, force: true });

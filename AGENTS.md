@@ -32,7 +32,7 @@ code or a test now makes plain, and anything that no longer matters.
   on a comment. threads uses Alt-click; don't take chrome-etc's keys or clicks.
 - A thread is placed on a part of the page only when the mapping is certain: otherwise it is listed
   as not shown, and a comment is refused with an error saying what to do. Never place on a guess.
-- The side panel's look is minimal: keep it so.
+- The side panel's look is minimal, with icons rather than words for its controls: keep it so.
 - delta is one interface to the threads, not their backbone. Agents are reached through delta's
   messages for now; the owner plans a session inbox in `~/src/agent-tools` that would replace that.
 

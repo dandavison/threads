@@ -38,6 +38,43 @@ let anchorsKey = "";
 /** Whether the last request for the page's threads succeeded, so that polling goes on. */
 let polling = false;
 
+/** The cards the person has folded to a line: their quote, and the start of the first comment. */
+const collapsed = new Set<string>();
+
+/** Fold or unfold a card. */
+function toggleCollapsed(id: string): void {
+  if (!collapsed.delete(id)) collapsed.add(id);
+  render();
+}
+
+const SVG = "http://www.w3.org/2000/svg";
+/** Two chevrons closing on a line: fold every card. */
+const FOLD_ALL = ["M7 4l5 5 5-5", "M7 20l5-5 5 5", "M4 12h16"];
+/** A chevron: down when the card is open, right when folded. */
+const CHEVRON = ["M6 9l6 6 6-6"];
+
+function icon(paths: string[]): SVGSVGElement {
+  const svg = document.createElementNS(SVG, "svg");
+  for (const [k, v] of Object.entries({
+    viewBox: "0 0 24 24",
+    width: "14",
+    height: "14",
+    fill: "none",
+    stroke: "currentColor",
+    "stroke-width": "2",
+    "stroke-linecap": "round",
+    "stroke-linejoin": "round",
+  })) {
+    svg.setAttribute(k, v);
+  }
+  for (const d of paths) {
+    const path = document.createElementNS(SVG, "path");
+    path.setAttribute("d", d);
+    svg.append(path);
+  }
+  return svg;
+}
+
 type Card = { el: HTMLElement; content: HTMLElement; input: HTMLTextAreaElement; key: string };
 const cards = new Map<string, Card>();
 
@@ -273,6 +310,7 @@ function render(): void {
       card.key = key;
     }
     card.el.classList.toggle("active", item.id === active);
+    card.el.classList.toggle("collapsed", collapsed.has(item.id));
     card.el.classList.toggle("pulsing", item.thread?.agent?.state === "working");
     card.input.hidden = item.id !== active;
   }
@@ -302,8 +340,22 @@ function createCard(id: string): Card {
       if (body) void attempt(() => submit(id, body));
     }
   });
-  el.append(content, input);
-  el.addEventListener("click", () => active !== id && setActive(id));
+  const chevron = document.createElement("button");
+  chevron.className = "chevron";
+  chevron.type = "button";
+  chevron.title = "Fold or unfold";
+  chevron.append(icon(CHEVRON));
+  el.append(chevron, content, input);
+  // The card's top, its chevron or its quote, folds or unfolds it; anywhere on a folded card
+  // unfolds it.
+  el.addEventListener("click", (e) => {
+    const onTop = e.target instanceof Element && e.target.closest(".chevron, .quote");
+    if (onTop || collapsed.has(id)) {
+      toggleCollapsed(id);
+      return;
+    }
+    if (active !== id) setActive(id);
+  });
   const card = { el, content, input, key: "" };
   cards.set(id, card);
   return card;
@@ -353,7 +405,7 @@ function layout(): void {
   const lost: Card[] = [];
   for (const [id, card] of cards) {
     const p = positions?.positions[id];
-    card.el.classList.toggle("folded", p?.folded === true);
+    card.el.classList.toggle("page-folded", p?.folded === true);
     if (positions && p) {
       // Convert from the page's viewport to the panel's, which ends at the same screen position
       // at the bottom of the window but may have a different zoom.
@@ -369,7 +421,10 @@ function layout(): void {
   }
 
   for (const { card } of placed) if (card.el.parentElement !== column) column.append(card.el);
-  for (const card of lost) if (card.el.parentElement !== orphanList) orphanList.append(card.el);
+  for (const card of lost) {
+    if (card.el.parentElement !== orphanList) orphanList.append(card.el);
+    card.el.style.top = "";
+  }
   orphans.hidden = lost.length === 0;
   orphanSummary.textContent = `${lost.length} not shown on this page`;
 
@@ -484,33 +539,13 @@ function showNotice(text: string): void {
   }, 4000);
 }
 
-// Fold every card to a line, but the active one: the person's choice, kept in this browser.
+// The fold-all icon folds every card; each card's own chevron, or its quote, folds or unfolds it.
 const foldButton = document.getElementById("fold") as HTMLButtonElement;
-
-function setFolded(folded: boolean): void {
-  document.body.classList.toggle("folded", folded);
-  foldButton.textContent = folded ? "Unfold" : "Fold";
-  try {
-    localStorage.setItem("folded", folded ? "1" : "");
-  } catch {
-    // Without storage, the choice lasts until the panel closes.
-  }
-  layout();
-}
-
+foldButton.append(icon(FOLD_ALL));
 foldButton.addEventListener("click", () => {
-  setFolded(!document.body.classList.contains("folded"));
+  for (const id of cards.keys()) collapsed.add(id);
+  render();
 });
-
-setFolded(
-  (() => {
-    try {
-      return localStorage.getItem("folded") === "1";
-    } catch {
-      return false;
-    }
-  })(),
-);
 
 chrome.runtime.onMessage.addListener((message: FromContent | ComposeReady | LinkReady, sender) => {
   if (message.type === "composeReady") {

@@ -84,7 +84,7 @@ body {
   }
 }
 
-.card.folded::after {
+.card.page-folded::after {
   content: "Folded on the page";
   display: block;
   margin-top: 8px;
@@ -93,41 +93,17 @@ body {
   font-style: italic;
 }
 
-/* Folded: every card but the active one shows its quote and the start of its first comment. */
-.summary {
-  display: none;
-}
-
-body.folded .card:not(.active) > div > :not(.quote, .summary, .status) {
-  display: none;
-}
-
-body.folded .card:not(.active) .summary {
-  display: block;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-body.folded .card:not(.active) {
-  padding-block: 6px;
-  cursor: pointer;
-}
-
 #fold {
   position: fixed;
   top: 4px;
   right: 8px;
   z-index: 2;
-  padding: 2px 6px;
+  display: flex;
+  padding: 3px;
   border: 0;
   border-radius: 4px;
   background: var(--bg);
   color: var(--muted);
-  font:
-    11px system-ui,
-    -apple-system,
-    sans-serif;
   cursor: pointer;
 }
 
@@ -356,6 +332,56 @@ textarea:focus {
   padding: 0 8px 8px;
 }
 
+/* Positioned, for its chevron, but in the list's flow. */
 #orphans .card {
-  position: static;
+  position: relative;
+}
+
+/* A folded card shows its quote and the start of its first comment. */
+.summary {
+  display: none;
+}
+
+.card.collapsed > div > :not(.quote, .summary, .status),
+.card.collapsed > div + textarea {
+  display: none;
+}
+
+.card.collapsed .summary {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.card.collapsed {
+  padding-block: 6px;
+  cursor: pointer;
+}
+
+.card .quote {
+  margin-right: 14px;
+  cursor: pointer;
+}
+
+.chevron {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0.6;
+  transition: transform 0.1s;
+}
+
+.chevron:hover {
+  opacity: 1;
+}
+
+.card.collapsed .chevron {
+  transform: rotate(-90deg);
 }
