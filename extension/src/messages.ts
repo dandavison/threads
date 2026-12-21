@@ -12,7 +12,14 @@ export type Anchor = Record<string, unknown>;
  * A thread the person has started on a part of the page but not yet written the first comment of:
  * on the whole part, whose text is `text`, or on the words of it they selected, `quote`.
  */
-export type Compose = { url: string; anchor: Anchor; text: string; quote: string | null };
+/** A thread the person started on the page: `body` is the first comment, written on the page. */
+export type Compose = {
+  url: string;
+  anchor: Anchor;
+  text: string;
+  quote: string | null;
+  body: string;
+};
 
 /**
  * Where a thread's part of the page is: the top of it in the page's viewport, in the page's CSS

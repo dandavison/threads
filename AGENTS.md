@@ -82,7 +82,10 @@ code or a test now makes plain, and anything that no longer matters.
   page's file in the tab's conversation, so that the page finds the conversation from any tab,
   window or Chrome profile (the owner reads Hacker News in one profile and GitHub in another).
 - Alt-i does what Alt-click does, on the selection's part or the part under the pointer, as `i`
-  comments in delta tui.
+  comments in delta tui. Both open a box on the page for the thread's first comment: Chrome gives
+  a side panel no way to take the keyboard from the page, so a box in the panel can't be focused.
+  The box is a plain text field in the page, not in a shadow root, so that chrome-etc's keys see the
+  person is typing.
 - The toolbar button and Alt-T (the manifest's `_execute_action`) show or hide the side panel for
   the tab. Chrome opens a side panel only in response to the person's click or key, so the panel
   can't open by itself when a page has threads.
