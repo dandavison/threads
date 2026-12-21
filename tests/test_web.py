@@ -174,3 +174,53 @@ def test_a_comment_into_a_directory_that_is_not_a_repo_is_refused(
                 "repo": str(tmp_path),
             }
         )
+
+
+def test_a_link_added_to_the_conversation_is_found_there_from_anywhere(
+    tmp_path: Path, repo: Path
+) -> None:
+    response = Host(tmp_path).handle({"type": "attach", "url": URL, "repo": str(repo)})
+
+    assert response["repos"] == [str(repo)]
+    assert (repo / "pages/news.ycombinator.com/item-id-123.md").is_file()
+    again = Host(tmp_path).handle({"type": "threads", "url": PAGE})
+    assert again == {
+        "files": [str(repo / "pages/news.ycombinator.com/item-id-123.md")],
+        "repos": [str(repo)],
+        "threads": [],
+    }
+
+
+def test_a_link_added_twice_to_the_same_conversation_is_added_once(
+    tmp_path: Path, repo: Path
+) -> None:
+    Host(tmp_path).handle({"type": "attach", "url": URL, "repo": str(repo)})
+    response = Host(tmp_path).handle({"type": "attach", "url": PAGE, "repo": str(repo)})
+    assert response["files"] == [
+        str(repo / "pages/news.ycombinator.com/item-id-123.md")
+    ]
+
+
+def test_a_link_in_another_conversation_is_refused(tmp_path: Path, repo: Path) -> None:
+    other = git_repo(tmp_path / "other")
+    (other / "README.md").write_text("Another.\n")
+    commit_all(other)
+    Host(tmp_path).handle({"type": "attach", "url": URL, "repo": str(repo)})
+    with pytest.raises(ThreadsError, match="conversation"):
+        Host(tmp_path).handle({"type": "attach", "url": URL, "repo": str(other)})
+
+
+def test_a_link_to_a_page_threads_pulls_is_refused(tmp_path: Path, repo: Path) -> None:
+    with pytest.raises(ThreadsError, match="threads pull"):
+        Host(tmp_path).handle(
+            {
+                "type": "attach",
+                "url": "https://github.com/acme/log/issues/7",
+                "repo": str(repo),
+            }
+        )
+
+
+def test_a_link_with_no_conversation_to_add_it_to_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(ThreadsError, match="first"):
+        Host(tmp_path).handle({"type": "attach", "url": URL, "repo": None})
