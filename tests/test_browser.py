@@ -4,6 +4,7 @@ page's delta threads beside its blocks in Notion, and start and answer them."""
 import io
 import json
 import subprocess
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -11,7 +12,7 @@ import pytest
 from tests.pages import build
 from tests.test_plan import PAGE
 from threads import files
-from threads.browser import Host, find_pulled_file, serve
+from threads.browser import Host, agent_state, find_pulled_file, serve
 from threads.errors import ThreadsError
 from threads.native_messaging import read_message, write_message
 from threads.notion import sync
@@ -278,3 +279,95 @@ def test_a_comment_on_a_github_issue_is_on_the_line_of_the_part_clicked(
 
     assert thread["anchor"] == anchor
     assert thread["lineText"] == "First comment."
+
+
+def test_a_thread_says_what_an_agent_is_doing_about_it(
+    page: tuple[Host, Document, dict[str, str], Path],
+) -> None:
+    host, doc, ids, file = page
+
+    def agent() -> object:
+        [thread] = host.handle({"type": "threads", "url": doc.url})["threads"]
+        return thread["agent"]
+
+    [thread] = host.handle(
+        {
+            "type": "comment",
+            "url": doc.url,
+            "anchor": {"blockId": ids["Gamma."]},
+            "body": "?",
+        }
+    )["threads"]
+    assert agent() == {"state": "waiting", "since": thread["agent"]["since"]}
+
+    subprocess.run(
+        ["delta", "tui", "threads", "listen", "--workspace"],
+        cwd=file.parent,
+        capture_output=True,
+        timeout=10,
+        check=True,
+    )
+    working = agent()
+    assert isinstance(working, dict)
+    assert working["state"] == "working"
+    assert working["progress"] is None
+
+    delta(
+        file.parent,
+        *("progress", thread["id"], "--workspace", "--agent", "bot"),
+        input="Looking.",
+    )
+    working = agent()
+    assert isinstance(working, dict)
+    assert (working["state"], working["progress"]) == ("working", "Looking.")
+
+    delta(
+        file.parent,
+        "reply",
+        thread["id"],
+        "--workspace",
+        "--agent",
+        "bot",
+        input="Done.",
+    )
+    assert agent() is None
+
+
+NOW = datetime(2026, 12, 21, 12, 0, tzinfo=UTC)
+
+
+def test_an_agent_that_shows_no_sign_of_work_for_ten_minutes_is_silent() -> None:
+    since = (NOW - timedelta(minutes=30)).isoformat()
+    active = (NOW - timedelta(minutes=11)).isoformat()
+    delta_agent = {
+        "state": "working",
+        "since": since,
+        "active": active,
+        "progress": "x",
+    }
+    assert agent_state(delta_agent, NOW) == {"state": "silent", "since": active}
+
+
+def test_an_agent_that_showed_work_in_the_last_ten_minutes_is_working() -> None:
+    since = (NOW - timedelta(minutes=30)).isoformat()
+    active = (NOW - timedelta(minutes=9)).isoformat()
+    delta_agent = {
+        "state": "working",
+        "since": since,
+        "active": active,
+        "progress": "x",
+    }
+    assert agent_state(delta_agent, NOW) == {
+        "state": "working",
+        "since": since,
+        "progress": "x",
+    }
+
+
+def test_a_message_no_agent_was_given_is_waiting_however_long_ago() -> None:
+    since = (NOW - timedelta(hours=3)).isoformat()
+    assert agent_state({"state": "waiting", "since": since}, NOW) == {
+        "state": "waiting",
+        "since": since,
+    }
+    assert agent_state(None, NOW) is None
