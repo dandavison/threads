@@ -18,7 +18,10 @@ extension:
 		cp node_modules/highlight.js/styles/github.css dist/hljs-light.css && \
 		cp node_modules/highlight.js/styles/github-dark.css dist/hljs-dark.css
 
-.PHONY: test test-notion lint extension
+icons:
+	cd extension/icons && for s in 16 32 48 128; do rsvg-convert -w $$s -h $$s icon.svg -o icon$$s.png; done
+
+.PHONY: test test-notion lint extension icons
 
 # The owner's copy of the skill.
 skill:
