@@ -1,18 +1,23 @@
 # threads: instructions for agents
 
-`threads` pulls a Notion page or GitHub issue to a Markdown file in a git repository, and pushes
-edits back. The owner reviews the files in delta tui. A Chrome extension (`extension/`) shows the
-file's delta threads beside the parts of the page they came from, and starts and answers them
-there, on those pages and on any other web page. Each kind of page is a backend
-(`src/threads/backend.py`; `notion/`, `github/`, `ctx.py`, `web.py`). It is for
-the owner alone; there are no other users and no backwards compatibility to keep.
+`threads` lets the owner work on shared documents and web pages with an agent:
+
+- It pulls a Notion page or GitHub issue to a Markdown file in a git repository, and pushes edits
+  back without overwriting anyone else's. The owner reviews the files in delta tui.
+- A Chrome extension (`extension/`) shows comment threads in a side panel beside the parts of a web
+  page they are on, and lets the owner start and answer them there, on any web page. An agent
+  answers.
+- Each kind of page is a backend (`src/threads/backend.py`): a pulled Notion page
+  (`notion/`), a pulled GitHub issue (`github/`), a GitHub issue that ctx fetched into a context
+  repo (`ctx.py`), and any other web page (`web.py`).
+
+It is for the owner alone; there are no other users and no backwards compatibility to keep.
 
 This project is brainstorming by prototyping. Code that exists is not a reason to keep a design:
 rewriting is cheap, so propose the best design, and rewrite what stands in its way.
 
-Keep this file true and short: after each change, rewrite what it made untrue, and add only what a
-new agent in this repo would need but could not learn from the code and tests. Remove anything the
-code or a test now makes plain, and anything that no longer matters.
+Keep this file true. It may be long, but after each change rewrite what the change made untrue,
+and remove what the code or a test now makes plain, or what no longer matters.
 
 ## Requirements
 
@@ -29,72 +34,186 @@ code or a test now makes plain, and anything that no longer matters.
   - it edits comments in place: double-click, a pencil button, Shift+Enter, and rich-text mode.
 
   It uses Cmd+Shift+F, Cmd+Shift+W, Cmd+Shift+E and Cmd+Shift+P, and double-click and Shift+Enter
-  on a comment. threads uses Alt-click; don't take chrome-etc's keys or clicks.
+  on a comment. threads uses Alt-click, Alt-i and Alt-T; don't take chrome-etc's keys or clicks.
 - A thread is placed on a part of the page only when the mapping is certain: otherwise it is listed
   as not shown, and a comment is refused with an error saying what to do. Never place on a guess.
 - The side panel's look is minimal, with icons rather than words for its controls: keep it so.
-- delta is one interface to the threads, not their backbone. Agents are reached through delta's
-  messages for now; the owner plans a session inbox in `~/src/agent-tools` that would replace that.
+- Nothing here may depend on one agent harness: the owner uses Claude Code and Google Antigravity.
+- delta is one interface to the threads, not their backbone (see "Where this is going").
+- Be cautious about stored state (indexes, caches, registries): derive what can be derived, and
+  ask the owner before adding state to save time.
 
-## Handoff: where the work is
+## How it works now
 
-- The browser comments depend on delta-tui changes on its `main`, not yet in a published delta:
-  `threads comment` and `threads reply` with `--message`, and `threads show --json`, whose format
-  delta-tui defines in the `Shown` types (`src/threads/workspace.rs`) and its AGENTS.md allows
-  programs to read. What an agent is doing about a thread is derived in delta (`agent_work`): a
-  message `waiting` to be given to an agent, or an agent `working` on one, with when it last showed
-  it was working. The owner's `delta` is built with `cargo build --release --config
-  'patch.crates-io.delta-tui.path="/Users/dan/src/delta-tui"'` in `~/src/delta`; rebuild it after
-  delta-tui changes. Land delta-tui work with the land skill.
-- The owner uses the extension on Notion pages and GitHub issues. On Notion it relies on every
-  block having a `data-block-id`. On GitHub, its rule for finding a post's blocks matched
-  `blocks()` for every post of seven public delta issues, as GitHub serves them; check that first
-  if a GitHub thread is misplaced. An element that clips what overflows it folds a part out of
-  view; one that scrolls, as Notion's page does, hides nothing (`content.ts`, `placeOf`).
-- Threads live only in delta, on the pulled files: the extension never stores anything. The native
-  host finds a page's files by the page in the `notion-url:`, `github-url:` or (ctx's) `link:`
-  frontmatter of files under `~/src` (`rg`), and keeps the result only in memory while the side
-  panel is open.
-- A thread is on a line of the file. Alt-click gives an anchor, which the backend maps to a line
-  of the pull's snapshot, and follows through edits since the pull; a line edited since the pull
-  is on no part of the page, and the panel lists its thread as not shown. A Notion anchor is a
-  block id. A GitHub anchor is a post, the index of a block in it, and the block's text, which
-  must be similar to the pulled block's (`github/blocks.py`); GitHub's page has no line numbers.
-- A thread can be on selected words of a part: the panel starts its first comment with a quote of
-  them (`> words`), and the page highlights their first occurrence in the part.
-- The panel shows each thread's agent as delta says (`browser.agent_state`): waiting, working
-  (the card pulses), or silent after ten minutes without a sign of work. Neither delta nor threads
-  can tell an agent that stopped from one working without reporting progress.
-- A GitHub issue fetched by ctx (`~/src/ctx`) into a context repo is a page too (`ctx.py`), held
-  in one file per post, found by its frontmatter `link`; the file as last committed stands for
-  the pull. threads never pulls or pushes ctx's files. A page both pulled with threads and fetched
-  by ctx, or a post in two context repos, is refused: the native host can show one set of files.
-- Any other web page (`web.py`, `extension/src/web.ts`) is not pulled: the native host keeps a
-  file for it, `pages/<host>/<path>.md`, in the repo of the conversation the side panel is in (the
-  repo of the last page in that tab that had threads, which the panel remembers while open, or
-  else that of the tab that opened it, as a link opened in a new tab is, found again from the
-  opener's page). The
-  file records each part commented on: its text with the text around it and a CSS selector, which
-  must pick out one place on the page, and what the page showed there, for the agent. The thread is
-  on the line quoting the part. This restores what domio (`~/src/domio`, the first prototype) did
-  before threads moved onto delta.
+### Threads, files and anchors
+
+- Threads are delta's workspace threads, on lines of the files a page is held in. The extension
+  stores nothing. Each file is in a git repo under `~/src`; the native host finds a page's files
+  by the page's URL in their frontmatter (`notion-url:`, `github-url:`, ctx's `link:`, or
+  `page-url:`), with `rg`, and keeps what it finds only in memory while the side panel is open.
+- A thread is on a line of a file. Alt-click gives an anchor, which the page's backend maps to a
+  line; the line, in turn, maps back to an anchor that the page finds. A line edited since the
+  pull is on no part of the page, and its thread is listed as not shown.
+  - Notion: an anchor is a block id (`data-block-id`). The pull's snapshot (`.git/notion/…`)
+    records which lines each block wrote, and the line is followed through edits since the pull
+    (`lines.py`).
+  - GitHub, pulled by threads: the issue's title, description and comments are one file, each
+    post after a line such as `<!-- comment 101 by @dan -->`. An anchor is a post, the index of a
+    block in it, and the block's text, which must be similar to the pulled block's
+    (`github/blocks.py`, `extension/src/github.ts`): GitHub's page has no line numbers. That rule
+    matched every post of seven public delta issues as GitHub serves them; check it first if a
+    GitHub thread is misplaced.
+  - GitHub, fetched by ctx (`~/src/ctx`): one file per post, found by its `link`; the file as last
+    committed stands for the pull. threads never pulls or pushes ctx's files. A page both pulled
+    and fetched, or a post in two context repos, is refused.
+  - Any other web page: nothing is pulled. The native host keeps a file for the page,
+    `pages/<host>/<path>.md`, in the repo of the conversation (below). The file records each part
+    commented on: its text with the text around it and a CSS selector, which must pick out one
+    place on the page, and what the page showed there, for the agent: its parent elements, HTML
+    and the selected words. The thread is on the line quoting the part.
+- A thread can be on selected words of a part: its first comment starts with a quote of them
+  (`> words`), and the page highlights their first occurrence in the part.
+- chrome-etc's folding clips a post: an element that clips what overflows it folds a part out of
+  view, and the card stays beside the post, marked folded. An element that scrolls, as Notion's
+  page does, hides nothing: a part scrolled out of view keeps its place off the screen
+  (`content.ts`, `placeOf`).
+
+### The conversation
+
+- Agents are reached through delta's messages today: each comment and reply from the extension is
+  a delta comment with `--message`, and an agent answers with the delta skill, running
+  `delta tui threads listen` (in the background) in the repo of the page's file, then
+  `threads progress` and `threads reply`. This only delivers between the agent's turns, cannot stop
+  or redirect a turn, and reaches agents by repo, not by session (see "Where this is going").
+- The repo a web page's comments go to is the conversation's: the repo of the threads of the last
+  page in that tab that had any, which the panel remembers while open; or else that of the tab
+  that opened it, as a link opened in a new tab is, found again from the opener's page, a few tabs
+  back. A page's own file, once it has one, decides.
 - A link's right-click menu has "Add this link to the threads conversation": it starts the linked
   page's file in the tab's conversation, so that the page finds the conversation from any tab,
-  window or Chrome profile (the owner reads Hacker News in one profile and GitHub in another).
+  window or Chrome profile. The owner reads Hacker News in one Chrome profile and GitHub in
+  another, and an extension can't open a tab in another profile.
+- The panel shows what an agent is doing about each thread, as delta derives it
+  (`browser.agent_state`): waiting for an agent to be given the comment, working (the card
+  pulses), or silent after ten minutes without a sign of work. Nothing can tell an agent that
+  stopped from one working without reporting progress.
+
+### The extension
+
+- Alt-click, or Alt-i on the selection's part or the part under the pointer (as `i` comments in
+  delta tui), opens a box on the page for the thread's first comment. Enter sends, Shift-Enter is
+  a new line, Esc cancels. The box is on the page because Chrome gives a side panel no way to take
+  the keyboard from the page: focusing a box in the panel, even after `window.focus()`, left
+  typing going to the page. The box is a plain text field, not in a shadow root, so that
+  chrome-etc's keys see the person is typing.
+- The toolbar button and Alt-T (the manifest's `_execute_action`) show or hide the side panel for
+  the tab. Chrome opens a side panel only in response to the person's click or key, so the panel
+  can't open by itself when a page has threads; the owner thinks that would be annoying anyway.
+  Chrome has no call to close a side panel: hiding switches the panel off for the tab.
+- The panel is enabled only on the tabs it was opened on. Its cards are beside their parts of the
+  page, scrolling with it (the wheel over the panel scrolls the page). Comments are rendered as
+  Markdown with code highlighted, and sanitized (`markdown.ts`); a card's quote line is rendered
+  as one line of Markdown.
+- A card's chevron, or its quote, folds it to a line and back; the fold-all icon folds every card.
 - Links on a page to web pages in a conversation are marked with their thread count, or a dot for
   a page added with none yet (`threads-mark` elements after the link). The panel asks the native
   host for those pages, which searches `~/src`, when a page opens and when a thread starts, not as
   it polls. GitHub and Notion render with React: if one misbehaves, suspect the marks first.
-- Alt-i does what Alt-click does, on the selection's part or the part under the pointer, as `i`
-  comments in delta tui. Both open a box on the page for the thread's first comment: Chrome gives
-  a side panel no way to take the keyboard from the page, so a box in the panel can't be focused.
-  The box is a plain text field in the page, not in a shadow root, so that chrome-etc's keys see the
-  person is typing.
-- The toolbar button and Alt-T (the manifest's `_execute_action`) show or hide the side panel for
-  the tab. Chrome opens a side panel only in response to the person's click or key, so the panel
-  can't open by itself when a page has threads.
-- Agents answer browser comments with the delta skill: `delta tui threads listen --workspace` in
-  the repo of the pulled file.
+- The native host is `threads native-host` (`src/threads/browser.py`), which Chrome starts while
+  the panel is open, over native messaging.
+
+## Where this is going
+
+The owner's vision: use an agent to build a session with valuable context (with ctx, which renders
+a context repo into a session), then talk to that session from any interface: the browser panel on
+any page, delta tui, or anything else. You talk to a session, not to a repo, and from any harness.
+
+Delivering through delta's `listen` is a workaround for an interactive harness having one input,
+its terminal. It is why messages arrive only between turns, why nothing can stop or redirect a
+turn, why agents are reached by repo, and why "working" is inferred from timestamps. delta should
+become one interface; the inbox belongs with sessions (the owner's `~/src/agent-tools` has a
+session index, `agent sessions`).
+
+Research on how to reach a running session (December 2026, with sources):
+
+- Claude Code
+  - Channels: an MCP server pushes `notifications/claude/channel` into a running interactive
+    session; notifications that arrive while it is busy are delivered together on its next turn.
+    Research preview; custom channels need `--dangerously-load-development-channels`.
+    https://code.claude.com/docs/en/channels-reference.md
+  - Cross-session messaging (`SendMessage`, `ListAgents`): the receiving session reads a message
+    between tool calls during a turn, or starts a turn if idle. The inbox socket is exposed to
+    scripts (`CLAUDE_CODE_MESSAGING_SOCKET`), but its wire format is undocumented.
+    https://code.claude.com/docs/en/cross-session-messaging.md
+  - Agent SDK: streaming input takes new user messages during a turn (read after the current tool
+    calls), and `interrupt()` ends a turn. https://code.claude.com/docs/en/agent-sdk/streaming-input.md
+  - No documented way to interrupt an interactive session from outside, other than its keys.
+  - No native ACP; Zed's adapter, `claude-agent-acp`, drives it over ACP.
+- Google Antigravity
+  - `agy acp` is an official ACP server: load, resume, list, fork, close, cancel and set_mode. It
+    can't open conversations saved by the Antigravity app or IDE, and nothing documents attaching
+    to a running conversation. https://antigravity.google/docs/cli/acp.md
+  - MCP is supported, but server-initiated messages to the agent are not documented.
+  - Unofficial: a bundled `agentapi send-message` reportedly delivers into a live session.
+- ACP, the Agent Client Protocol (https://agentclientprotocol.com): a client starts or resumes a
+  session, sends prompts, cancels a turn, and receives streamed updates. In v2 (preview since
+  2026-11-20), a prompt sent while work is running is taken up or queued, not rejected;
+  `claude-agent-acp` implements that (https://agentclientprotocol.com/rfds/v2/prompt.md). Whether
+  `agy acp` does is unknown. Supported by Claude Code and Codex through adapters, and by Gemini CLI,
+  OpenCode, OpenHands, Goose and Antigravity natively. A session has one client: several
+  interfaces can't attach to one session started elsewhere.
+- Patterns for several interfaces on one session: Microsoft's Agent Host Protocol is a host that
+  owns the session (ACP to the agent) and shares it with any number of clients
+  (https://microsoft.github.io/agent-host-protocol/guide/ahp-and-acp); OpenCode's `opencode
+  serve` is an HTTP server shared by its TUI, web and IDE clients.
+- A2A is for agents calling remote agents, not a person's inbox; no coding agent serves it.
+
+The recommendation, not yet decided by the owner: a small host process as the session inbox. It
+starts or resumes an agent session over ACP (`claude-agent-acp` or `agy acp`, perhaps seeded with
+`ctx render`), takes prompts and cancels from every interface (the browser panel, delta tui,
+others), with what a comment is about (the page, its part, a file's line), and streams the agent's
+progress back to all of them. `listen`, progress comments, delta's messages and the inferred agent
+states would go. The decision it needs: the agent would then be hosted by that process, not by the
+owner's interactive `claude` or `agy` terminal, and the owner would talk to it through these
+interfaces, a terminal one among them. Next step if the owner agrees: prototype the host with both
+adapters, to check that a prompt sent mid-turn, and cancel, work in each.
+
+Ideas discussed and not built, short of that:
+
+- Choosing the session for a page from the panel: the running sessions from `agent sessions`, with
+  delta's listener records (`.git/delta/review/listeners/*.json`: pid, agent, branch, session) in
+  each session's repo to show which are listening. Searching all of `~/src` for listener records
+  costs about 4 s of CPU; a record exists only while `listen` runs.
+- `threads attach <url>`, for an agent to put a page into its conversation.
+- Stopping or redirecting an agent cooperatively: `threads progress` would print the person's new
+  comments in the thread, and the skill would tell the agent to act on them. Sending Esc to the
+  agent's tmux pane was rejected as hacky.
+- One GitHub format for threads and ctx: threads' pull would write ctx's per-post files and
+  frontmatter, and ctx would get Notion content from threads' renderer, which records which block
+  wrote each line (ctx uses `notion-fetch`, Notion's own export, which doesn't).
+- A count of threads on the toolbar icon: it needs a search of `~/src` on every page load, or an
+  index; not wanted for now.
+
+## delta-tui
+
+The extension needs delta-tui changes that are on its `main` (`~/src/delta-tui`), not yet in a
+published delta. The owner's `delta` (`~/bin/delta`) is built in `~/src/delta` with
+`cargo build --release --config 'patch.crates-io.delta-tui.path="/Users/dan/src/delta-tui"'`;
+rebuild it after delta-tui changes. Land delta-tui work with the land skill.
+
+- `threads comment` and `threads reply` take `--message`, on every kind of thread: the comment,
+  then a message asking an agent to respond, as saving with a message does in the TUI.
+- `threads show --json` prints workspace threads in the format the `Shown` types define
+  (`src/threads/workspace.rs`), the one JSON form of threads programs may read. delta-tui's
+  AGENTS.md says so; it is gitignored there, so edit it in `~/src/delta-tui` without committing.
+- What an agent is doing about a thread is derived in one function (`agent_work`), used by the
+  TUI's pulse and the JSON: a message `waiting` to be given to an agent, or an agent `working` on
+  one, with when it last showed it was working; the pulse times out from that. An agent's reply
+  marks done the messages addressed to it, or to any agent, about the thread.
+- `threads listen` in a repo with no remote, on its only branch, listens to workspace threads
+  instead of failing.
+- In delta-tui's full `make test`, two difftastic tests that time opening a diff under 450 ms can
+  fail under load; they pass alone.
 
 ## What must never happen
 
@@ -122,23 +241,48 @@ Never weaken a refusal to make something work; tell the owner what was refused a
   "notion tests" in the owner's private page "Imported"; a test's page is archived if it passes.
 - Never push to a real shared page to test something. Use `threads push --dry-run`, or a page under
   "notion tests". A pull only reads Notion, but it overwrites the file.
+- Several agents often work here at once, each in a worktree of a `main__<name>` branch: use the
+  land skill to create one and to land it on `main` as one squashed commit.
+- Every commit that changes the extension bumps the minor version in `extension/manifest.json`,
+  and is followed by `make extension`, so that `extension/dist` is what the owner reloads. When
+  two branches bump to the same version, the one landing second takes the next.
+- `make icons` renders `extension/icons/icon.svg` to the PNGs the manifest uses.
 - `threads --agent-instructions` prints the skill, generated from `src/threads/skill.md` and the
   commands' help. After changing either, run `make skill` and commit the owner's copy in
   `~/src/devenv/skills/threads/SKILL.md` (that repo has other uncommitted work of the owner's; commit
   only that file).
-- The command is installed with `uv tool install --editable .`, so edits take effect at once.
-- Every commit that changes the extension bumps the minor version in `extension/manifest.json`,
-  and is followed by `make extension`, so that `extension/dist` is what the owner reloads.
-- The extension: `make extension` builds it into `extension/dist`; the owner loads `extension/`
-  unpacked in Chrome, and reloads it there after a build. `threads install-browser` registers
-  `threads native-host` with Chrome, which starts it while the extension's side panel is open
-  (`src/threads/browser.py`).
-- The extension and `make test` need a delta with `delta tui threads show --json` and
-  `--message` on `threads comment` and `threads reply`.
+- The command is installed with `uv tool install --editable .`, so edits take effect at once; after
+  adding a dependency, reinstall it with `--reinstall`. A running native host keeps the old code
+  until the side panel is opened again.
+- `threads install-browser` registers `threads native-host` with Chrome, for every profile, through
+  a wrapper that has the PATH `install-browser` ran with (Chrome starts hosts with a minimal one).
+- The owner loads `extension/` unpacked in Chrome, in each profile that uses it, and reloads it
+  there after a build.
+
+## The owner's setup
+
+- Two Chrome profiles: dandavison7 (personal), where the owner reads Hacker News, and
+  dan.davison@temporal.io (work), where they read GitHub, including their log repo
+  temporalio/dandavison-log.
+- Context repos are under `~/src/temporalio-etc/contexts/`, such as `agents-on-temporal`, which
+  holds issues of the log repo as ctx files (`issues/temporalio/dandavison-log/<n>/`).
+- delta tui runs `threads sync --pause {file}` in a tmux popup on ctrl+p, set in
+  `~/src/devenv/dotfiles/delta/delta.gitconfig` and `delta-recommended.gitconfig`; the latter also
+  runs `threads open {file}:{line}` on ctrl+o. In a git config value, unescaped `"` is removed and an unquoted
+  `;` starts a comment, so keep shell syntax out of bindings; add an option to `threads` instead,
+  as `--pause` was.
+- Pull imports a Notion page's comment threads into delta tui's workspace threads with
+  `delta tui threads import`; delta tui never writes to Notion, and nothing posts a local reply
+  back to Notion.
+- delta tui's `I` draws a code block as an image when its fence's language has an
+  `image-command`; that is why pull writes a diagram's source as a `d2` block.
+- `~/src/domio` is the first prototype of the browser side, before it moved here onto delta; it is
+  retired.
 
 ## Notion's private API, as found by experiment
 
-- Authentication is the `token_v2` cookie of a Chrome profile (`api.Session.from_chrome`).
+- Authentication is the `token_v2` cookie of a Chrome profile (`api.Session.from_chrome`). The API
+  is at `www.notion.so`; Notion's pages are also served at `app.notion.com`, with the same cookie.
 - Every block's text is held as a CRDT (`crdt_data`), but a plain `set` of
   `properties.title` works: Notion updates the CRDT, and the block keeps its id.
 - A comment thread is a `discussion` record listed in its block's `discussions`. A thread on some
@@ -157,24 +301,18 @@ Never weaken a refusal to make something work; tell the owner what was refused a
 - Notion's own Markdown export (the owner's `notion-fetch` in `~/src/devenv/tools`) is a useful
   independent check of what a page holds.
 
-## The owner's setup
-
-- delta tui runs `threads sync --pause {file}` in a tmux popup on ctrl+p, set in
-  `~/src/devenv/dotfiles/delta/delta.gitconfig` and `delta-recommended.gitconfig`. In a git config
-  value, unescaped `"` is removed and an unquoted `;` starts a comment, so keep shell syntax out of
-  bindings; add an option to `threads` instead, as `--pause` was.
-- Pull imports the page's comment threads into delta tui's workspace threads with
-  `delta tui threads import`; delta tui never writes to Notion, and nothing posts a local reply
-  back to Notion.
-- delta tui's `I` draws a code block as an image when its fence's language has an
-  `image-command`; that is why pull writes a diagram's source as a `d2` block.
-
 ## Not built
 
 - Adding or deleting a GitHub comment from the file; pull requests.
+- Comments in the browser on a Notion page or GitHub issue that hasn't been pulled or fetched:
+  the content script anchors by block there, so those pages are not treated as web pages.
 - After a write, checking that each block's version rose only by push's own write, to report a
   concurrent edit that was overwritten.
 - Posting a reply written in delta tui to its Notion thread.
 - Adding toggles, tables, images or nested blocks; editing tables, images and callouts.
 - Diagrams in languages other than d2 (pull assumes a diagram's source is d2).
 - A command for a page's version history (`notion-fetch-to-repo` in `~/src/devenv/tools` does it).
+
+When you've read these notes, print the following so that I know you have:
+
+📖 threads/AGENTS.md
