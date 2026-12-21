@@ -274,7 +274,8 @@ Never weaken a refusal to make something work; tell the owner what was refused a
 - Never push to a real shared page to test something. Use `threads push --dry-run`, or a page under
   "notion tests". A pull only reads Notion, but it overwrites the file.
 - Several agents often work here at once, each in a worktree of a `main__<name>` branch: use the
-  land skill to create one and to land it on `main` as one squashed commit.
+  land skill to create one and to land it on `main` as one squashed commit. Land each piece of
+  work as soon as it is done and its tests pass, without asking the owner.
 - Every commit that changes the extension bumps the minor version in `extension/manifest.json`,
   and is followed by `make extension`, so that `extension/dist` is what the owner reloads. When
   two branches bump to the same version, the one landing second takes the next.
