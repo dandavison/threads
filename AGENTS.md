@@ -78,6 +78,9 @@ code or a test now makes plain, and anything that no longer matters.
   before threads moved onto delta.
 - Alt-i does what Alt-click does, on the selection's part or the part under the pointer, as `i`
   comments in delta tui.
+- The toolbar button and Alt-T (the manifest's `_execute_action`) show or hide the side panel for
+  the tab. Chrome opens a side panel only in response to the person's click or key, so the panel
+  can't open by itself when a page has threads.
 - Agents answer browser comments with the delta skill: `delta tui threads listen --workspace` in
   the repo of the pulled file.
 - The owner skips browser tests for now: chrome-etc's Playwright tests are thought to be broken.

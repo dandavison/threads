@@ -1,6 +1,7 @@
-// Opens the side panel on a tab when the person alt-clicks a part of its page or clicks the
-// toolbar button, and holds a new thread until the panel takes it. The panel is enabled only on
-// the tabs it was opened on, so that it doesn't show on every tab.
+// Opens the side panel on a tab when the person alt-clicks a part of its page, and shows or hides
+// it when they click the toolbar button or press its key (Alt-T, `_execute_action` in the
+// manifest). Holds a new thread until the panel takes it. The panel is enabled only on the tabs it
+// was opened on, so that it doesn't show on every tab.
 
 import type { Compose, ComposeReady, FromContent, TakeCompose } from "./messages";
 
@@ -13,8 +14,27 @@ function openPanel(tabId: number): void {
   chrome.sidePanel.open({ tabId });
 }
 
+/**
+ * The tabs whose panel is open: each open panel keeps a port to this service worker, named for its
+ * tab, and connects again if Chrome restarts the worker.
+ */
+const open = new Set<number>();
+
+chrome.runtime.onConnect.addListener((port) => {
+  const tabId = Number(port.name.replace(/^panel:/, ""));
+  if (!port.name.startsWith("panel:") || Number.isNaN(tabId)) return;
+  open.add(tabId);
+  port.onDisconnect.addListener(() => open.delete(tabId));
+});
+
 chrome.action.onClicked.addListener((tab) => {
-  if (tab.id !== undefined) openPanel(tab.id);
+  if (tab.id === undefined) return;
+  if (open.has(tab.id)) {
+    // Chrome has no call to close a side panel: switching it off for the tab closes it.
+    chrome.sidePanel.setOptions({ tabId: tab.id, enabled: false });
+  } else {
+    openPanel(tab.id);
+  }
 });
 
 chrome.runtime.onMessage.addListener(

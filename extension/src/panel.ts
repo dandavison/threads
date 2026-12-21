@@ -131,6 +131,7 @@ function samePage(a: string | null, b: string | null): boolean {
 async function takeTab(): Promise<void> {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   tabId = tab?.id ?? null;
+  if (tabId !== null) tellOpen(tabId);
   setUrl(tab?.url ?? null);
   await takeCompose();
 }
@@ -456,6 +457,16 @@ chrome.tabs.onUpdated.addListener((id, change) => {
 });
 
 window.addEventListener("resize", layout);
+
+/**
+ * Tell the service worker that the panel is open on `tab`, for as long as it is, so that the
+ * toolbar button and its key hide it. Chrome stops the worker when it is idle, which closes the
+ * port: connect again.
+ */
+function tellOpen(tab: number): void {
+  const port = chrome.runtime.connect({ name: `panel:${tab}` });
+  port.onDisconnect.addListener(() => tellOpen(tab));
+}
 
 void (async () => {
   await attempt(takeTab);
