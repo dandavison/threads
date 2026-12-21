@@ -136,6 +136,10 @@ async function takeCompose(): Promise<void> {
   if (!samePage(compose.url, url)) setUrl(compose.url);
   draft = compose;
   setActive(DRAFT);
+  // The person alt-clicked the page, which has the keyboard: the panel takes it, so that what
+  // they type goes into the comment.
+  window.focus();
+  cards.get(DRAFT)?.input.focus();
 }
 
 /** The words a thread is on: those its first comment starts by quoting, if it does. */
