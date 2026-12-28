@@ -2,8 +2,10 @@
 // before, the page's own elements and styles kept. The summary here is one an agent made before,
 // kept beside the page's file; the same as tests/test_summary.py's.
 
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import { conversation, EXTENSION_ID } from "./host.ts";
+import path from "node:path";
+import { EXTENSION_ID, testHost } from "./host.ts";
 import { check, finish, launch } from "./launch.ts";
 
 const URL = "https://example.com/article";
@@ -68,10 +70,17 @@ const LEVELS = [
   },
 ];
 
-const { tmp, profile } = conversation({
-  "pages/example.com/article.md": `---\npage-url: ${URL}\n---\n\n# Durable agents\n`,
-  "pages/example.com/article.summary.json": JSON.stringify({ blocks: BLOCKS, levels: LEVELS }),
-});
+const { tmp, stateDir, profile } = testHost();
+// Seed the cached summary in SQLite.
+execFileSync(path.join(import.meta.dirname, "..", "..", ".venv", "bin", "python"), [
+  "-c",
+  "import json, sys; from pathlib import Path; from threads.store import Store; " +
+    "Store(Path(sys.argv[1])).save_summary(sys.argv[2], json.loads(sys.argv[3]), json.loads(sys.argv[4]))",
+  stateDir,
+  URL,
+  JSON.stringify(BLOCKS),
+  JSON.stringify(LEVELS),
+]);
 
 const context = await launch(profile);
 try {

@@ -1,7 +1,4 @@
-// The kinds of page the content script works on.
-
-/** Notion serves its web app from both domains. */
-export const NOTION_HOSTS = ["www.notion.so", "app.notion.com", "www.notion.com"];
+// Shared helpers for anchoring and highlighting parts of a web page.
 
 import type { Anchor } from "./messages";
 
@@ -53,28 +50,4 @@ export function findQuote(nodes: Text[], quote: string): Range | null {
     offset = end;
   }
   return range;
-}
-
-/**
- * Whether two texts, without their URLs, have at least 80% of their words in common: the text of
- * a part of the page, and the text the native host has for it from the pull, which GitHub renders
- * with changes such as links shortened to an issue or commit's name. The same as `similar` in
- * src/threads/github/blocks.py.
- */
-export function similar(a: string, b: string): boolean {
-  const count = (t: string) => {
-    const counts = new Map<string, number>();
-    for (const w of t
-      .replace(/https?:\/\/\S+/g, "")
-      .toLowerCase()
-      .match(/[\p{L}\p{N}_]+/gu) ?? []) {
-      counts.set(w, (counts.get(w) ?? 0) + 1);
-    }
-    return counts;
-  };
-  const [ca, cb] = [count(a), count(b)];
-  const total = (c: Map<string, number>) => [...c.values()].reduce((x, y) => x + y, 0);
-  let common = 0;
-  for (const [w, n] of ca) common += Math.min(n, cb.get(w) ?? 0);
-  return common >= 0.8 * Math.max(total(ca), total(cb));
 }

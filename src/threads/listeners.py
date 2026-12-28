@@ -1,49 +1,93 @@
-"""Which agents are listening to a conversation: running `delta tui threads listen`
-in its repo, which delivers the comments sent from the side panel to them.
+"""Track agents running `threads listen` using advisory flock lock files.
 
-delta records each running listener under `<git common dir>/delta/review/listeners/`
-(`Listener` in delta-tui's `src/pr/local.rs`): a JSON record, and a lock file that
-the listener holds while it runs. A record whose lock isn't held is of a listener
-that stopped. delta doesn't publish these records as an interface, so a change to
-them in delta-tui breaks this.
-
-A listener's session is found from its process: the tmux pane whose process is an
-ancestor of it, which is the pane of the agent that started it.
+Each running listener writes `<state_dir>/listeners/<pid>-<rand>.json` and holds an
+exclusive flock on the sibling `.json.lock` file while alive. If the process dies,
+the OS releases the lock and stale records are ignored and cleaned up.
 """
 
 import fcntl
 import json
+import os
+import secrets
 import subprocess
+from collections.abc import Generator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from threads import files
-from threads.errors import die
+from threads.store import now_iso, page_key
 
 
-def listening(repo: Path) -> list[dict[str, Any]]:
-    """The agents listening to the workspace threads of `repo`'s branch."""
-    root, _ = files.worktree(repo / "-")
-    common = Path(git(root, "rev-parse", "--git-common-dir"))
-    branch = git(root, "branch", "--show-current")
-    directory = (root / common).resolve() / "delta" / "review" / "listeners"
+def listeners_dir(state_dir: Path) -> Path:
+    directory = state_dir / "listeners"
+    directory.mkdir(parents=True, exist_ok=True)
+    return directory
+
+
+@contextmanager
+def register(
+    state_dir: Path,
+    url: str | None,
+    agent: str | None,
+    cwd: Path,
+) -> Generator[None]:
+    """Register the current process as listening for comments on `url` (or any page)."""
+    directory = listeners_dir(state_dir)
+    stem = f"{os.getpid()}-{secrets.token_hex(4)}"
+    record = directory / f"{stem}.json"
+    lock = directory / f"{stem}.json.lock"
+    key = page_key(url) if url is not None else None
+    lock_file = lock.open("w")
+    try:
+        fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        record.write_text(
+            json.dumps(
+                {
+                    "pid": os.getpid(),
+                    "agent": agent,
+                    "url": key,
+                    "cwd": str(cwd),
+                    "started_at": now_iso(),
+                }
+            )
+            + "\n"
+        )
+        yield
+    finally:
+        for path in (record, lock):
+            try:
+                path.unlink()
+            except OSError:
+                pass
+        lock_file.close()
+
+
+def listening(state_dir: Path, url: str | None = None) -> list[dict[str, Any]]:
+    """The agents currently listening to `url` (or to all pages)."""
+    directory = state_dir / "listeners"
+    if not directory.is_dir():
+        return []
+    key = page_key(url) if url is not None else None
     found = []
     tmux = None
     for record in sorted(directory.glob("*.json")):
-        if not held(record.with_suffix(".json.lock")):
+        lock = record.with_suffix(".json.lock")
+        if not held(lock):
             continue
         try:
             listener = json.loads(record.read_text())
         except (OSError, json.JSONDecodeError):
-            # Gone, or being written, since it was listed.
             continue
-        if listener.get("head") != branch:
+        target = listener.get("url")
+        if key is not None and target is not None and target != key:
             continue
         if tmux is None:
             tmux = panes()
         found.append(
             {
                 "agent": listener.get("agent"),
+                "url": target,
+                "cwd": listener.get("cwd"),
                 "startedAt": listener.get("started_at"),
                 "pane": pane_of(int(listener["pid"]), tmux),
             }
@@ -52,7 +96,7 @@ def listening(repo: Path) -> list[dict[str, Any]]:
 
 
 def held(lock: Path) -> bool:
-    """Whether a listener holds its lock file: it does while it runs."""
+    """Whether a listener holds its lock file."""
     try:
         with lock.open("r") as f:
             try:
@@ -66,7 +110,7 @@ def held(lock: Path) -> bool:
 
 
 def panes() -> dict[int, dict[str, str]]:
-    """Each tmux pane, by the pid of its process; none if tmux isn't running."""
+    """Each tmux pane, by the pid of its process; empty if tmux isn't running."""
     try:
         done = subprocess.run(
             [
@@ -80,7 +124,7 @@ def panes() -> dict[int, dict[str, str]]:
             text=True,
             check=False,
         )
-    except FileNotFoundError:
+    except OSError:
         return {}
     found = {}
     for line in done.stdout.splitlines() if done.returncode == 0 else []:
@@ -91,25 +135,21 @@ def panes() -> dict[int, dict[str, str]]:
 
 def pane_of(pid: int, tmux: dict[int, dict[str, str]]) -> dict[str, str] | None:
     """The tmux pane whose process is `pid` or an ancestor of it."""
+    if not tmux:
+        return None
     while pid > 1:
         if pid in tmux:
             return tmux[pid]
-        done = subprocess.run(
-            ["ps", "-o", "ppid=", "-p", str(pid)],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        try:
+            done = subprocess.run(
+                ["ps", "-o", "ppid=", "-p", str(pid)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        except OSError:
+            return None
         if done.returncode != 0 or not done.stdout.strip():
             return None
         pid = int(done.stdout.strip())
     return None
-
-
-def git(root: Path, *args: str) -> str:
-    done = subprocess.run(
-        ["git", *args], cwd=root, capture_output=True, text=True, check=False
-    )
-    if done.returncode != 0:
-        die(f"Couldn't read {root}'s git repo: {done.stderr.strip()}")
-    return done.stdout.strip()

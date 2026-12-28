@@ -1,15 +1,13 @@
 [project]
 name = "threads"
-version = "0.1.0"
-description = "Work on Notion pages as Markdown files, with comment threads on them in delta tui and Chrome"
+version = "0.2.0"
+description = "Comment threads on any web page in Chrome, answered by an AI agent"
 
 authors = [
     { name = "Dan Davison", email = "dandavison7@gmail.com" }
 ]
 requires-python = ">=3.12"
 dependencies = [
-    "markdown-it-py>=4.4.0",
-    "pycookiecheat>=0.8.0",
     "typer>=0.29.4",
 ]
 
@@ -26,7 +24,3 @@ dev = [
     "ruff>=0.17.7",
     "ty>=1.4.0",
 ]
-
-[tool.pytest.ini_options]
-addopts = "-m 'not notion'"
-markers = ["notion: creates and edits pages in Notion (make test-notion)"]

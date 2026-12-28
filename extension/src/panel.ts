@@ -11,13 +11,10 @@ import {
   type HostResponse,
   type HostThread,
   type Level,
-  type LinkReady,
   type Listener,
-  type PageInConversation,
+  type PageWithThreads,
   type Positions,
-  type SiteName,
   type TakeCompose,
-  type TakeLink,
   type ToContent,
 } from "./messages";
 import { withImage } from "./web";
@@ -34,7 +31,6 @@ const orphanSummary = orphans.querySelector("summary") as HTMLElement;
 
 let tabId: number | null = null;
 let url: string | null = null;
-let pageSite: SiteName | null = null;
 let threads: HostThread[] = [];
 let draft: Compose | null = null;
 let active: string | null = null;
@@ -46,19 +42,15 @@ let polling = false;
 /** The cards the person has folded to a line: their quote, and the start of the first comment. */
 const collapsed = new Set<string>();
 
-/** Fold or unfold a card. */
 function toggleCollapsed(id: string): void {
   if (!collapsed.delete(id)) collapsed.add(id);
   render();
 }
 
 const SVG = "http://www.w3.org/2000/svg";
-/** A chevron: down when a card is open, right when folded; also the icon that folds every card. */
 const CHEVRON = ["M6 9l6 6 6-6"];
-/** Lines of text getting shorter, and longer: the icons that step through a page's summary. */
 const SHORTER = ["M4 6h16", "M4 12h10", "M4 18h4"];
 const LONGER = ["M4 6h4", "M4 12h10", "M4 18h16"];
-/** A point with waves around it: an agent listening. */
 const LISTENING = [
   "M12 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0",
   "M7.8 16.2a6 6 0 0 1 0-8.4",
@@ -113,13 +105,6 @@ function connect(): chrome.runtime.Port {
   return p;
 }
 
-/**
- * The repo of the conversation the panel is in: the repo of the threads of the page it last showed
- * that has any, in this tab. A comment on a web page with no threads yet goes there, to the agent
- * working in it.
- */
-let conversation: string | null = null;
-
 async function call<T>(request: HostRequest): Promise<T> {
   port ??= connect();
   const id = nextId++;
@@ -133,21 +118,16 @@ async function call<T>(request: HostRequest): Promise<T> {
   return response as T;
 }
 
-async function host(request: HostRequest): Promise<{ site: SiteName; threads: HostThread[] }> {
-  const response = await call<{ site: SiteName; repos: string[]; threads: HostThread[] }>(request);
-  if (response.repos.length === 1) conversation = response.repos[0] ?? null;
-  return { site: response.site, threads: response.threads };
+async function host(request: HostRequest): Promise<HostThread[]> {
+  const response = await call<{ threads: HostThread[] }>(request);
+  return response.threads;
 }
 
-/**
- * Mark the links on the page to pages in a conversation, with their threads. Finding them searches
- * `~/src`, so it is done when a page opens and when a thread starts, not as the panel polls.
- */
+/** Mark the links on the page to pages that have threads, with their thread counts. */
 async function markLinks(): Promise<void> {
   if (tabId === null || url === null || !isSupported(url)) return;
-  const { pages } = await call<{ pages: PageInConversation[] }>({ type: "pages" });
+  const { pages } = await call<{ pages: PageWithThreads[] }>({ type: "pages" });
   const message: ToContent = { type: "links", pages };
-  // Rejects on pages without the content script.
   chrome.tabs.sendMessage(tabId, message).catch(() => {});
 }
 
@@ -162,61 +142,35 @@ async function attempt(action: () => Promise<void>): Promise<void> {
   }
 }
 
-/** Whether threads works on the page at `u`: any web page. */
 function isSupported(u: string): boolean {
   const { protocol } = new URL(u);
   return protocol === "https:" || protocol === "http:";
 }
 
-/**
- * What the panel says when the page has no threads: what it is, with how to comment in a tooltip.
- */
 function emptyText(): { text: string; title: string } {
   if (!url || !isSupported(url)) return { text: "Not a web page", title: "" };
-  if (pageSite === null) return { text: "", title: "" };
-  if (pageSite !== "web") return { text: "", title: "Alt-click or Alt-i the page to comment" };
-  if (conversation === null) {
-    return {
-      text: "No conversation",
-      title: "Comment on a pulled page in this tab first, to choose the agent you talk to",
-    };
-  }
-  const name = conversation.split("/").at(-1) ?? conversation;
-  return { text: name, title: `Alt-click or Alt-i the page to talk to the agent in ${name}` };
+  return { text: "", title: "Alt-click or Alt-i the page to comment" };
 }
 
-/**
- * Whether two URLs are of the same page. A fragment never changes the page; a pulled Notion or
- * GitHub page's query doesn't either, but web pages' queries do, as Hacker News's `item?id=`.
- */
 function samePage(a: string | null, b: string | null): boolean {
   if (a === null || b === null) return a === b;
   const [x, y] = [new URL(a), new URL(b)];
-  const ignoreQuery = pageSite === "notion" || pageSite === "github";
-  return (
-    x.origin === y.origin && x.pathname === y.pathname && (ignoreQuery || x.search === y.search)
-  );
+  return x.origin === y.origin && x.pathname === y.pathname && x.search === y.search;
 }
 
-/** Take the tab the panel was opened on: the active tab when it opens. */
 async function takeTab(): Promise<void> {
-  // In the extension's tests, the panel is a page of its own, told which tab to serve: a test can't
-  // open the side panel, which only the person's click or key opens.
   const forTab = new URLSearchParams(location.search).get("tab");
   const [tab] = forTab
     ? [await chrome.tabs.get(Number(forTab))]
     : await chrome.tabs.query({ active: true, currentWindow: true });
   tabId = tab?.id ?? null;
   if (tabId !== null) tellOpen(tabId);
-  if (tab) await joinOpenersConversation(tab);
   setUrl(tab?.url ?? null);
   await takeCompose();
-  await takeLink();
 }
 
 function setUrl(next: string | null): void {
   url = next;
-  pageSite = null;
   summary = null;
   level = 0;
   renderSummaryTools();
@@ -229,6 +183,7 @@ function setUrl(next: string | null): void {
   render();
   void attempt(refresh);
   void attempt(markLinks);
+  void attempt(refreshListeners);
 }
 
 async function refresh(): Promise<void> {
@@ -237,10 +192,8 @@ async function refresh(): Promise<void> {
   const requested = url;
   const next = await host({ type: "threads", url });
   if (url !== requested) return;
-  pageSite = next.site;
-  threads = next.threads;
+  threads = next;
   polling = true;
-  renderSummaryTools();
   render();
 }
 
@@ -265,11 +218,10 @@ function sendAnchors(): void {
     t.anchor ? [{ id: t.id, anchor: t.anchor, quote: quoteOf(t) }] : [],
   );
   if (draft) anchors.push({ id: DRAFT, anchor: draft.anchor, quote: draft.quote });
-  const key = JSON.stringify([pageSite, anchors, active]);
+  const key = JSON.stringify([anchors, active]);
   if (key === anchorsKey) return;
   anchorsKey = key;
-  const message: ToContent = { type: "anchors", site: pageSite, anchors, active };
-  // Rejects on pages without the content script: their threads are listed as not on the page.
+  const message: ToContent = { type: "anchors", anchors, active };
   chrome.tabs.sendMessage(tabId, message).catch(() => {});
 }
 
@@ -286,23 +238,17 @@ async function submit(id: string, body: string): Promise<void> {
     if (!draft) return;
     const before = new Set(threads.map((t) => t.id));
     const quoted = draft.quote ? `> ${draft.quote}\n\n${body}` : body;
-    const next = await host({
+    threads = await host({
       type: "comment",
       url,
       anchor: await withImage(draft.anchor),
       body: quoted,
-      repo: conversation,
     });
-    pageSite = next.site;
-    threads = next.threads;
     draft = null;
-    renderSummaryTools();
     setActive(threads.find((t) => !before.has(t.id))?.id ?? null);
     void attempt(markLinks);
   } else {
-    const next = await host({ type: "reply", url, threadId: id, body });
-    pageSite = next.site;
-    threads = next.threads;
+    threads = await host({ type: "reply", url, threadId: id, body });
     const card = cards.get(id);
     if (card) card.input.value = "";
     render();
@@ -334,7 +280,6 @@ function render(): void {
     }
     card.el.classList.toggle("active", item.id === active);
     card.el.classList.toggle("collapsed", collapsed.has(item.id));
-    // From the comment until the agent replies, the card pulses, and has no reply box.
     const state = item.thread?.agent?.state;
     const awaiting = state === "waiting" || state === "working";
     card.el.classList.toggle("pulsing", awaiting);
@@ -373,8 +318,6 @@ function createCard(id: string): Card {
   chevron.title = "Fold or unfold";
   chevron.append(icon(CHEVRON));
   el.append(chevron, content, input);
-  // The card's top, its chevron or its quote, folds or unfolds it; anywhere on a folded card
-  // unfolds it.
   el.addEventListener("click", (e) => {
     const onTop = e.target instanceof Element && e.target.closest(".chevron, .quote");
     if (onTop || collapsed.has(id)) {
@@ -391,8 +334,6 @@ function createCard(id: string): Card {
 function cardContent(thread: HostThread | null, quote: string): HTMLElement[] {
   const nodes: HTMLElement[] = [];
   const q = quote.replace(/\s+/g, " ").trim();
-  // A thread's quote is the line of the file it is on, which is Markdown; a new thread's is the
-  // text of the page.
   if (q) nodes.push(thread ? markdownLine("quote", q) : div("quote", q));
   for (const c of thread?.comments ?? []) {
     const comment = div(c.unfinished ? "comment progress" : "comment");
@@ -407,7 +348,6 @@ function cardContent(thread: HostThread | null, quote: string): HTMLElement[] {
   const comments = thread?.comments ?? [];
   const first = comments[0];
   if (first) {
-    // What a folded card shows: the start of the first comment, after the words it quotes.
     const opening = first.body.replace(/^>.*$/gm, "").trim().split("\n")[0] ?? "";
     const replies = comments.length - 1;
     nodes.push(div("summary", replies > 0 ? `${opening} · ${replies} more` : opening));
@@ -419,12 +359,6 @@ function cardContent(thread: HostThread | null, quote: string): HTMLElement[] {
   return nodes;
 }
 
-/**
- * Put each card beside its part of the page. The active card is exactly beside its part; other
- * cards move up or down so that none overlap. A card whose part the page has folded out of view is
- * beside the fold, and says so. Cards whose part isn't on the page, or is hidden, go in a list at
- * the bottom.
- */
 function layout(): void {
   const placed: { card: Card; top: number; id: string }[] = [];
   const lost: Card[] = [];
@@ -432,8 +366,6 @@ function layout(): void {
     const p = positions?.positions[id];
     card.el.classList.toggle("page-folded", p?.folded === true);
     if (positions && p) {
-      // Convert from the page's viewport to the panel's, which ends at the same screen position
-      // at the bottom of the window but may have a different zoom.
       const ratio = positions.dpr / devicePixelRatio;
       placed.push({
         card,
@@ -469,19 +401,11 @@ function layout(): void {
   placed.forEach((p, i) => {
     p.card.el.style.top = `${tops[i] ?? 0}px`;
   });
-  // Tall enough for cards stacked below the panel's bottom edge, which it scrolls to once the
-  // page can scroll no further.
   const last = placed.length - 1;
   const bottom = last < 0 ? 0 : (tops[last] ?? 0) + (heights[last] ?? 0) + GAP;
   column.style.height = `${Math.max(innerHeight, bottom)}px`;
 }
 
-/**
- * The wheel over the panel scrolls the page, so that the cards move with the text they are on,
- * as the page's own scrolling moves them. Over a card that can scroll in that direction, it
- * scrolls the card. The panel itself scrolls, to show cards below its bottom edge, only once the
- * page can scroll no further, and scrolls back before the page does.
- */
 document.addEventListener(
   "wheel",
   (e) => {
@@ -541,30 +465,6 @@ function formatTime(iso: string): string {
     : d.toLocaleDateString([], { month: "short", day: "numeric" });
 }
 
-/** Add the link the person chose "Add this link…" for, if any, to the panel's conversation. */
-async function takeLink(): Promise<void> {
-  if (tabId === null) return;
-  const request: TakeLink = { type: "takeLink", tabId };
-  const link = (await chrome.runtime.sendMessage(request)) as string | null;
-  if (!link) return;
-  await host({ type: "attach", url: link, repo: conversation });
-  showNotice(`Added ${link} to the conversation in ${conversation?.split("/").at(-1)}`);
-  await markLinks();
-}
-
-const notice = document.getElementById("notice") as HTMLElement;
-let noticeTimer = 0;
-
-function showNotice(text: string): void {
-  notice.textContent = text;
-  notice.hidden = false;
-  clearTimeout(noticeTimer);
-  noticeTimer = window.setTimeout(() => {
-    notice.hidden = true;
-  }, 4000);
-}
-
-// The fold-all icon folds every card; each card's own chevron, or its quote, folds or unfolds it.
 const foldButton = document.getElementById("fold") as HTMLButtonElement;
 foldButton.append(icon(CHEVRON));
 foldButton.addEventListener("click", () => {
@@ -572,60 +472,52 @@ foldButton.addEventListener("click", () => {
   render();
 });
 
-// Which agents are listening to the conversation, in the listening icon's tooltip: the panel asks
-// as it polls, since an agent starts and stops listening at any time.
-
 const listeningIcon = document.getElementById("listening") as HTMLElement;
 listeningIcon.append(icon(LISTENING));
 
 async function refreshListeners(): Promise<void> {
-  const repo = conversation;
-  if (repo === null) {
+  const page = url;
+  if (page === null || !isSupported(page)) {
     listeningIcon.hidden = true;
     return;
   }
-  const { listeners } = await call<{ listeners: Listener[] }>({ type: "listeners", repo });
-  if (repo !== conversation) return;
-  const name = repo.split("/").at(-1) ?? repo;
+  const { listeners } = await call<{ listeners: Listener[] }>({ type: "listeners", url: page });
+  if (page !== url) return;
   listeningIcon.hidden = false;
   listeningIcon.classList.toggle("on", listeners.length > 0);
   listeningIcon.title =
     listeners.length === 0
-      ? `No agent is listening in ${name}`
+      ? "No agent is listening"
       : listeners
           .map((l) => {
+            const where = l.cwd ? ` in ${l.cwd.split("/").at(-1)}` : "";
             const pane = l.pane
               ? `, in tmux ${l.pane.session}:${l.pane.window} (${l.pane.id})`
               : "";
-            return `${l.agent ?? "An agent"} is listening in ${name}${pane}, since ${formatTime(l.startedAt)}`;
+            return `${l.agent ?? "An agent"} is listening${where}${pane}, since ${formatTime(l.startedAt)}`;
           })
           .join("\n");
 }
 
-// A web page's summary: the shorter icon has an agent write one, if the page has none made from
-// its blocks as they are, and shows each level in turn, each about half as long as the one before;
-// the longer icon steps back to the page itself.
+// Page summary controls.
 
 const shorterButton = document.getElementById("shorter") as HTMLButtonElement;
 const longerButton = document.getElementById("longer") as HTMLButtonElement;
 shorterButton.append(icon(SHORTER));
 longerButton.append(icon(LONGER));
 
-/** The page's summary, once it has one, and the blocks it was made from. */
 let summary: { blocks: Block[]; levels: Level[] } | null = null;
-/** The level the page shows: 0 for the page itself. */
 let level = 0;
 let summarizing = false;
 
 function renderSummaryTools(): void {
-  const on = url !== null && isSupported(url) && pageSite === "web";
+  const on = url !== null && isSupported(url);
   shorterButton.hidden = longerButton.hidden = !on;
   shorterButton.classList.toggle("busy", summarizing);
   shorterButton.disabled = summarizing || (summary !== null && level >= summary.levels.length);
   longerButton.disabled = summarizing || level === 0;
 }
 
-/** Ask the page's content script, which answers with `{ error }` if it can't. */
 async function tell<T>(message: ToContent): Promise<T> {
   if (tabId === null) throw new Error("The panel has no tab");
   const response = (await chrome.tabs.sendMessage(tabId, message)) as T | { error: string };
@@ -639,7 +531,7 @@ async function summarize(): Promise<{ blocks: Block[]; levels: Level[] }> {
   const page = url;
   if (page === null) throw new Error("The panel has no page");
   const blocks = await tell<Block[]>({ type: "blocks" });
-  const request = { url: page, blocks, repo: conversation };
+  const request = { url: page, blocks };
   let { levels } = await call<{ levels: Level[] | null }>({ type: "summary", ...request });
   if (levels === null) {
     summarizing = true;
@@ -680,13 +572,9 @@ longerButton.addEventListener("click", () =>
   }),
 );
 
-chrome.runtime.onMessage.addListener((message: FromContent | ComposeReady | LinkReady, sender) => {
+chrome.runtime.onMessage.addListener((message: FromContent | ComposeReady, sender) => {
   if (message.type === "composeReady") {
     if (message.tabId === tabId) void attempt(takeCompose);
-    return;
-  }
-  if (message.type === "linkReady") {
-    if (message.tabId === tabId) void attempt(takeLink);
     return;
   }
   if (sender.tab?.id !== tabId) return;
@@ -695,8 +583,6 @@ chrome.runtime.onMessage.addListener((message: FromContent | ComposeReady | Link
       if (!samePage(message.url, url)) {
         setUrl(message.url);
       } else {
-        // The page was reloaded: its links have no marks, and it shows no summary; it may have
-        // changed since it was summarized.
         summary = null;
         level = 0;
         renderSummaryTools();
@@ -722,27 +608,6 @@ chrome.tabs.onUpdated.addListener((id, change) => {
 
 window.addEventListener("resize", layout);
 
-/**
- * Take the conversation of the tab that opened this one, as a link opened in a new tab is: the repo
- * of its page's threads, or, if it has none, of the tab that opened it, and so on, a few tabs back.
- * The page's own threads, if it has any, decide the conversation when they come.
- */
-async function joinOpenersConversation(tab: chrome.tabs.Tab): Promise<void> {
-  let opener = tab.openerTabId;
-  for (let n = 0; opener !== undefined && conversation === null && n < 5; n++) {
-    const t = await chrome.tabs.get(opener).catch(() => null);
-    if (!t?.url) return;
-    // A page threads can't show, or one with no threads, says nothing of the conversation.
-    await host({ type: "threads", url: t.url }).catch(() => []);
-    opener = t.openerTabId;
-  }
-}
-
-/**
- * Tell the service worker that the panel is open on `tab`, for as long as it is, so that the
- * toolbar button and its key hide it. Chrome stops the worker when it is idle, which closes the
- * port: connect again.
- */
 function tellOpen(tab: number): void {
   const port = chrome.runtime.connect({ name: `panel:${tab}` });
   port.onDisconnect.addListener(() => tellOpen(tab));

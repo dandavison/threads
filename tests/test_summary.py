@@ -10,7 +10,6 @@ from typing import Any
 
 import pytest
 
-from tests.test_browser import commit_all, git_repo
 from threads import summary
 from threads.browser import Host
 from threads.errors import ThreadsError
@@ -121,27 +120,18 @@ def test_prose_after_bullets_is_refused() -> None:
 
 
 @pytest.fixture
-def page(tmp_path: Path) -> tuple[Host, Path]:
-    repo = git_repo(tmp_path / "conversation")
-    file = repo / "pages/example.com/article.md"
-    file.parent.mkdir(parents=True)
-    file.write_text(f"---\npage-url: {URL}\n---\n\n# Durable agents\n")
-    commit_all(repo)
-    return Host(tmp_path), repo
+def host(tmp_path: Path) -> Host:
+    return Host(tmp_path)
 
 
-def test_a_page_with_no_summary_has_none(page: tuple[Host, Path]) -> None:
-    host, repo = page
-    response = host.handle(
-        {"type": "summary", "url": URL, "blocks": BLOCKS, "repo": str(repo)}
-    )
+def test_a_page_with_no_summary_has_none(host: Host) -> None:
+    response = host.handle({"type": "summary", "url": URL, "blocks": BLOCKS})
     assert response == {"levels": None}
 
 
-def test_a_summary_is_made_by_an_agent_and_kept_beside_the_page(
-    page: tuple[Host, Path], monkeypatch: pytest.MonkeyPatch
+def test_a_summary_is_made_by_an_agent_and_cached(
+    host: Host, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    host, repo = page
     prompts: list[str] = []
 
     def agent(prompt: str, cwd: Path) -> str:
@@ -149,7 +139,7 @@ def test_a_summary_is_made_by_an_agent_and_kept_beside_the_page(
         return f"```json\n{json.dumps({'levels': LEVELS})}\n```"
 
     monkeypatch.setattr(summary, "run_agent", agent)
-    request = {"url": URL, "blocks": BLOCKS, "repo": str(repo)}
+    request = {"url": URL, "blocks": BLOCKS}
 
     made = host.handle({"type": "summarize", **request})
 
@@ -157,36 +147,26 @@ def test_a_summary_is_made_by_an_agent_and_kept_beside_the_page(
     [prompt] = prompts
     assert "b3 p: When the process running one crashes" in prompt
     assert prompt.startswith("# Summarizing a web page in levels")
-    assert json.loads(
-        (repo / "pages/example.com/article.summary.json").read_text()
-    ) == {
-        "blocks": BLOCKS,
-        "levels": LEVELS,
-    }
     assert host.handle({"type": "summary", **request}) == {"levels": LEVELS}
 
 
 def test_a_summary_of_the_page_as_it_was_is_not_shown(
-    page: tuple[Host, Path], monkeypatch: pytest.MonkeyPatch
+    host: Host, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    host, repo = page
     monkeypatch.setattr(
         summary, "run_agent", lambda prompt, cwd: json.dumps({"levels": LEVELS})
     )
-    host.handle({"type": "summarize", "url": URL, "blocks": BLOCKS, "repo": str(repo)})
+    host.handle({"type": "summarize", "url": URL, "blocks": BLOCKS})
     changed = [*BLOCKS[:5], {**BLOCKS[5], "text": "Something else entirely."}]
 
-    response = host.handle(
-        {"type": "summary", "url": URL, "blocks": changed, "repo": str(repo)}
-    )
+    response = host.handle({"type": "summary", "url": URL, "blocks": changed})
 
     assert response == {"levels": None}
 
 
 def test_an_agent_is_told_what_was_wrong_with_its_summary_and_tries_again(
-    page: tuple[Host, Path], monkeypatch: pytest.MonkeyPatch
+    host: Host, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    host, repo = page
     answers = [json.dumps({"levels": LEVELS[:2]}), json.dumps({"levels": LEVELS})]
     prompts: list[str] = []
 
@@ -196,42 +176,18 @@ def test_an_agent_is_told_what_was_wrong_with_its_summary_and_tries_again(
 
     monkeypatch.setattr(summary, "run_agent", agent)
 
-    made = host.handle(
-        {"type": "summarize", "url": URL, "blocks": BLOCKS, "repo": str(repo)}
-    )
+    made = host.handle({"type": "summarize", "url": URL, "blocks": BLOCKS})
 
     assert made == {"levels": LEVELS}
     assert "The last level must be only headings" in prompts[1]
 
 
 def test_an_agent_that_never_writes_a_good_summary_is_refused(
-    page: tuple[Host, Path], monkeypatch: pytest.MonkeyPatch
+    host: Host, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    host, repo = page
     monkeypatch.setattr(summary, "run_agent", lambda prompt, cwd: "Sorry, no.")
     with pytest.raises(ThreadsError, match="The agent didn't write a summary"):
-        host.handle(
-            {"type": "summarize", "url": URL, "blocks": BLOCKS, "repo": str(repo)}
-        )
-
-
-def test_the_context_of_a_context_repo_is_not_given_to_the_agent(
-    page: tuple[Host, Path], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A context repo's rendered context can be megabytes: too much for each summary."""
-    host, repo = page
-    (repo / "context.toml").write_text("")
-    prompts: list[str] = []
-
-    def agent(prompt: str, cwd: Path) -> str:
-        prompts.append(prompt)
-        return json.dumps({"levels": LEVELS})
-
-    monkeypatch.setattr(summary, "run_agent", agent)
-    host.handle({"type": "summarize", "url": URL, "blocks": BLOCKS, "repo": str(repo)})
-
-    [prompt] = prompts
-    assert "context" not in prompt.lower()
+        host.handle({"type": "summarize", "url": URL, "blocks": BLOCKS})
 
 
 def test_an_agent_that_fails_is_reported_in_one_line(

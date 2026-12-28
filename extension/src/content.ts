@@ -2,41 +2,20 @@
 // thread on it. Highlights the text of each part that has a thread, and tells the side panel where
 // each is as the page scrolls.
 
-import { github } from "./github";
 import {
   type Anchor,
   DRAFT,
   type FromContent,
-  type PageInConversation,
+  type PageWithThreads,
   type Place,
-  type SiteName,
   type ToContent,
 } from "./messages";
-import { notion } from "./notion";
-import { findQuote, NOTION_HOSTS, type Site, text } from "./site";
+import { findQuote, type Site, text } from "./site";
 import { blocks, show } from "./summary";
 import { contextOf, web } from "./web";
 
-const SITES: Record<SiteName, Site> = { notion, github, web };
-
-/** The site the native host chose for the page, once the panel has told us. */
-let pageSite: SiteName | null = null;
-
-/** The site for a URL before the panel tells us whether it has been pulled. */
-function defaultSite(): Site | null {
-  if (NOTION_HOSTS.includes(location.hostname)) return notion;
-  if (
-    location.hostname === "github.com" &&
-    /^\/[^/]+\/[^/]+\/issues\/\d+\/?$/.test(location.pathname)
-  ) {
-    return github;
-  }
-  return location.protocol === "https:" || location.protocol === "http:" ? web : null;
-}
-
-/** The site of the page now: GitHub moves between pages without reloading. */
 function site(): Site | null {
-  return pageSite ? SITES[pageSite] : defaultSite();
+  return location.protocol === "https:" || location.protocol === "http:" ? web : null;
 }
 
 let anchors: { id: string; anchor: Anchor; quote: string | null }[] = [];
@@ -49,14 +28,10 @@ function send(message: FromContent): void {
   chrome.runtime.sendMessage(message);
 }
 
-function findAnchor(anchor: Anchor): Element | null {
-  const s = site();
-  return s?.find(anchor) ?? (s !== web ? web.find(anchor) : null);
-}
-
 function resolveAll(): void {
+  const s = site();
   parts.clear();
-  for (const { id, anchor } of anchors) parts.set(id, findAnchor(anchor));
+  for (const { id, anchor } of anchors) parts.set(id, s?.find(anchor) ?? null);
   highlight();
   report();
 }
@@ -90,15 +65,9 @@ function highlight(): void {
 }
 
 /**
- * The top of a part of the page in the viewport, or null if it isn't shown: hidden, or clipped out
- * of view by an element around it that hides what overflows it, as a folded comment is.
- */
-/**
  * Where a part of the page is, or null if it is hidden. An element around it that hides what
- * overflows it, as chrome-etc's folding of a comment does, may fold it out of view: it is then at
- * the top of what the fold shows. An element that scrolls doesn't hide anything: a part scrolled
- * out of view is where it is, off the screen, as Notion's page, which scrolls in an element, has
- * it.
+ * overflows it (such as chrome-etc folding a GitHub comment) may fold it out of view: it is then
+ * at the top of what the fold shows. An element that scrolls doesn't hide anything.
  */
 function placeOf(element: Element, quote: string | null): Place | null {
   const shown = site()?.shown(element);
@@ -152,15 +121,12 @@ chrome.runtime.onMessage.addListener((message: ToContent, _sender, sendResponse)
     linked = new Map(message.pages.map((p) => [p.url, p]));
     markLinks();
   } else if (message.type === "anchors") {
-    if (message.site !== null) pageSite = message.site;
     anchors = message.anchors;
     active = message.active;
     resolveAll();
   } else if (message.type === "blocks" || message.type === "summary") {
     if (site() !== web) {
-      sendResponse({
-        error: "threads summarizes web pages other than pulled Notion pages and GitHub issues",
-      });
+      sendResponse({ error: "threads summarizes web pages" });
       return;
     }
     try {
@@ -181,7 +147,7 @@ chrome.runtime.onMessage.addListener((message: ToContent, _sender, sendResponse)
   }
 });
 
-/** What scrolls the page: Notion scrolls an element of the page, not the window. */
+/** What scrolls the page: some apps (like Notion) scroll an inner element, not the window. */
 function scroller(): Element {
   const middle = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
   for (let e = middle; e; e = e.parentElement) {
@@ -196,12 +162,9 @@ function scroller(): Element {
 document.addEventListener("scroll", scheduleReport, { capture: true, passive: true });
 window.addEventListener("resize", scheduleReport);
 
-// The page renders its parts after it loads, and again as they change, and folding a comment
-// changes what is shown.
 let mutationTimer = 0;
 let markTimer = 0;
 new MutationObserver((records) => {
-  // Marking the links changes the page too.
   if (records.every(isMarking)) return;
   if (linked.size > 0) {
     clearTimeout(markTimer);
@@ -218,13 +181,12 @@ new MutationObserver((records) => {
   attributeFilter: ["style", "class", "hidden", "open"],
 });
 
-// Links to pages in a conversation are marked with their threads: a count, or a dot for a page
-// added to the conversation with none yet. The panel says which pages those are.
+// Links to pages with threads are marked with their thread count.
 
 const MARK = "threads-mark";
-let linked = new Map<string, PageInConversation>();
+let linked = new Map<string, PageWithThreads>();
 
-/** A URL as the native host keys pages: without its fragment (`web.py`, `page_key`). */
+/** A URL as the native host keys pages: without its fragment (`store.py`, `page_key`). */
 function pageKey(href: string): string | null {
   try {
     const u = new URL(href);
@@ -240,14 +202,10 @@ function markLinks(): void {
   for (const a of document.querySelectorAll<HTMLAnchorElement>("a[href]")) {
     const key = pageKey(a.href);
     const page = key && key !== here ? linked.get(key) : undefined;
-    if (!page) continue;
+    if (!page || page.threads <= 0) continue;
     const mark = document.createElement(MARK);
-    const where = page.repo.split("/").at(-1);
-    mark.textContent = page.threads > 0 ? String(page.threads) : "•";
-    mark.title =
-      page.threads > 0
-        ? `${page.threads} thread${page.threads > 1 ? "s" : ""} in ${where}`
-        : `In the conversation in ${where}`;
+    mark.textContent = String(page.threads);
+    mark.title = `${page.threads} thread${page.threads > 1 ? "s" : ""}`;
     mark.style.cssText = [
       "all: initial",
       "margin-left: 2px",
@@ -267,11 +225,10 @@ function isMarking(record: MutationRecord): boolean {
   return nodes.length > 0 && nodes.every((n) => n instanceof Element && n.localName === MARK);
 }
 
-// Notion, GitHub and many other sites move between pages without reloading.
+// Many sites (GitHub, Notion, SPAs) move between pages without reloading.
 setInterval(() => {
   if (location.href === href) return;
   href = location.href;
-  pageSite = null;
   anchors = [];
   parts.clear();
   highlight();
@@ -309,13 +266,7 @@ function hideOutline(): void {
 
 function partAt(target: EventTarget | null): { anchor: Anchor; element: Element } | null {
   if (!(target instanceof Element)) return null;
-  const s = site();
-  const part = s?.partAt(target) ?? null;
-  if (part) return part;
-  // Before the panel tells us whether a Notion page or GitHub issue is pulled, allow commenting
-  // on any element a web page can comment on (such as an image).
-  if (pageSite === null && s !== null && s !== web) return web.partAt(target);
-  return null;
+  return site()?.partAt(target) ?? null;
 }
 
 /** What is under the pointer, for Alt-i. */
@@ -333,8 +284,7 @@ document.addEventListener(
 );
 document.addEventListener("keyup", (e) => e.key === "Alt" && hideOutline(), true);
 
-// Keep the page from moving the caret or selection, or following a link, on an alt-click. The
-// selection is taken here, before the click could change it.
+// Keep the page from moving the caret or selection, or following a link, on an alt-click.
 let selection: Range | null = null;
 document.addEventListener(
   "mousedown",
@@ -355,32 +305,17 @@ function selectedIn(element: Element): string | null {
   return within && selection.toString().trim() ? selection.toString() : null;
 }
 
-/**
- * Start a thread on a part of the page, about the words selected in it, if any. Its card, with a box
- * for its first comment, is in the side panel; the person clicks the box to write in it, since
- * Chrome gives a side panel no way to take the keyboard from the page.
- */
 function compose(part: { anchor: Anchor; element: Element }): void {
   hideOutline();
   const s = site();
   const shown = s ? text(s, part.element) : "";
   const quote = selectedIn(part.element);
   selection = null;
-  // On a web page (or a Notion/GitHub page before we know whether it is pulled), include the web
-  // anchor and what the page shows there, for the agent.
-  let anchor: Anchor = part.anchor;
-  if (s === web) {
-    anchor = { ...part.anchor, context: contextOf(part.element, quote) };
-  } else if (pageSite === null) {
-    const webPart = web.partAt(part.element);
-    anchor = { ...webPart?.anchor, ...part.anchor, context: contextOf(part.element, quote) };
-  }
+  const anchor: Anchor = { ...part.anchor, context: contextOf(part.element, quote) };
   CSS.highlights.set("threads-active", new Highlight(...ranges(part.element, quote)));
   send({ type: "compose", url: location.href, anchor, text: shown, quote });
 }
 
-// Alt-i, as `i` comments in delta tui: on the part the selection is in, or else the part under the
-// pointer. `code` is the key's place: on a Mac, Alt-i types a character.
 document.addEventListener(
   "keydown",
   (e) => {

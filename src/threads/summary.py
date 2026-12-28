@@ -17,8 +17,8 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from threads import files
 from threads.errors import ThreadsError, die
+from threads.store import Store
 
 type Block = dict[str, str]
 type Level = dict[str, Any]
@@ -34,31 +34,23 @@ MODEL = os.environ.get("THREADS_SUMMARY_MODEL", "sonnet")
 SKILL = Path(__file__).with_name("summary.md")
 
 
-def summary_file(page_file: Path) -> Path:
-    return page_file.with_suffix(".summary.json")
-
-
-def cached(page_file: Path, blocks: list[Block]) -> list[Level] | None:
+def cached(store: Store, url: str, blocks: list[Block]) -> list[Level] | None:
     """The page's summary, if one was made from these blocks."""
-    file = summary_file(page_file)
-    if not file.is_file():
+    levels = store.get_summary(url, blocks)
+    if levels is None:
         return None
-    kept = json.loads(file.read_text())
-    if kept.get("blocks") != blocks:
-        return None
-    check(blocks, kept["levels"])
-    return kept["levels"]
+    check(blocks, levels)
+    return levels
 
 
-def summarize(page_file: Path, url: str, blocks: list[Block]) -> list[Level]:
-    """Have an agent summarize the page, and keep the summary beside its file."""
+def summarize(store: Store, url: str, blocks: list[Block]) -> list[Level]:
+    """Have an agent summarize the page, and cache the summary in `store`."""
     check_blocks(blocks)
-    root, _ = files.worktree(page_file)
     request = prompt(url, blocks)
     asked = request
     error: ThreadsError | None = None
     for _ in range(TRIES):
-        answer = run_agent(asked, root)
+        answer = run_agent(asked, Path.home())
         try:
             levels = parse(answer)
             check(blocks, levels)
@@ -69,9 +61,7 @@ def summarize(page_file: Path, url: str, blocks: list[Block]) -> list[Level]:
             )
             error = e
             continue
-        summary_file(page_file).write_text(
-            json.dumps({"blocks": blocks, "levels": levels}, indent=2) + "\n"
-        )
+        store.save_summary(url, blocks, levels)
         return levels
     die(f"The agent didn't write a summary that threads can show: {error}")
 
