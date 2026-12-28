@@ -116,3 +116,28 @@ def test_sync_pushes_a_file_with_edits(tmp_path: Path) -> None:
     result = sync_with(tmp_path, "edited\n")
     assert result.stdout == "push\n"
     assert result.stderr == "Edits since the last pull: pushing\n"
+
+
+def test_attach_starts_a_web_page_file_in_the_current_repo(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    (repo / "README.md").write_text("hi\n")
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+    subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init"],
+        cwd=repo,
+        check=True,
+    )
+    url = "https://github.com/dandavison/delta-maintenance/issues/26"
+    result = subprocess.run(
+        [sys.executable, "-m", "threads.cli", "attach", url],
+        cwd=repo,
+        env={**__import__("os").environ, "THREADS_SEARCH_ROOT": str(tmp_path)},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    expected = repo / "pages/github.com/dandavison-delta-maintenance-issues-26.md"
+    assert Path(result.stdout.strip()).resolve() == expected.resolve()
+    assert f"page-url: {url}" in expected.read_text()

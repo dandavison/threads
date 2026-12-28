@@ -223,7 +223,6 @@ Ideas discussed and not built, short of that:
 - Choosing the session for a page from the panel: the running sessions from `agent sessions`, with
   delta's listener records in each session's repo to show which are listening. Searching all of
   `~/src` for listener records costs about 4 s of CPU.
-- `threads attach <url>`, for an agent to put a page into its conversation.
 - Stopping or redirecting an agent cooperatively: `threads progress` would print the person's new
   comments in the thread, and the skill would tell the agent to act on them. Sending Esc to the
   agent's tmux pane was rejected as hacky.

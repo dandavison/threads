@@ -181,6 +181,20 @@ def wait_for_enter() -> None:
 
 
 @app.command()
+def attach(
+    url: Annotated[str, typer.Argument(help="the page's URL")],
+) -> None:
+    """Attach a web page to the current git repository's conversation, so that
+    comments on the page in Chrome go to an agent listening here. Prints the
+    page's file."""
+    from threads.browser import SEARCH_ROOT, Host
+
+    response = Host(SEARCH_ROOT).attach(url, str(Path.cwd()))
+    for file in response["files"]:
+        print(file)
+
+
+@app.command()
 def review(
     url_or_file: Annotated[
         str, typer.Argument(help="the page's URL, or a file pulled before")
