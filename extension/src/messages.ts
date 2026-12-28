@@ -7,6 +7,9 @@
  */
 export type Anchor = Record<string, unknown>;
 
+/** Which content script adapter finds anchors on the page. */
+export type SiteName = "notion" | "github" | "web";
+
 /**
  * A thread the person has started on a part of the page but not yet written the first comment of:
  * on the whole part, whose text is `text`, or on the words of it they selected, `quote`.
@@ -47,6 +50,7 @@ export type ToContent =
   | { type: "links"; pages: PageInConversation[] }
   | {
       type: "anchors";
+      site: SiteName | null;
       anchors: { id: string; anchor: Anchor; quote: string | null }[];
       active: string | null;
     }
@@ -157,4 +161,4 @@ export type HostThread = {
 
 /** `repos` is the repo, or repos, the page's files are in: the conversation's. */
 export type HostResponse =
-  { files: string[]; repos: string[]; threads: HostThread[] } | { error: string };
+  { site: SiteName; files: string[]; repos: string[]; threads: HostThread[] } | { error: string };

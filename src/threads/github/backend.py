@@ -28,6 +28,7 @@ def ask(question: str) -> bool:
 
 class GitHubBackend:
     how = "pulled with threads"
+    site = "github"
 
     def __init__(
         self, github: GitHub | None = None, confirm: Callable[[str], bool] = ask

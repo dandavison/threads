@@ -15,11 +15,11 @@ import {
   type Listener,
   type PageInConversation,
   type Positions,
+  type SiteName,
   type TakeCompose,
   type TakeLink,
   type ToContent,
 } from "./messages";
-import { NOTION_HOSTS } from "./site";
 import { withImage } from "./web";
 
 const POLL_MS = 2000;
@@ -34,6 +34,7 @@ const orphanSummary = orphans.querySelector("summary") as HTMLElement;
 
 let tabId: number | null = null;
 let url: string | null = null;
+let pageSite: SiteName | null = null;
 let threads: HostThread[] = [];
 let draft: Compose | null = null;
 let active: string | null = null;
@@ -132,10 +133,10 @@ async function call<T>(request: HostRequest): Promise<T> {
   return response as T;
 }
 
-async function host(request: HostRequest): Promise<HostThread[]> {
-  const response = await call<{ repos: string[]; threads: HostThread[] }>(request);
+async function host(request: HostRequest): Promise<{ site: SiteName; threads: HostThread[] }> {
+  const response = await call<{ site: SiteName; repos: string[]; threads: HostThread[] }>(request);
   if (response.repos.length === 1) conversation = response.repos[0] ?? null;
-  return response.threads;
+  return { site: response.site, threads: response.threads };
 }
 
 /**
@@ -167,21 +168,13 @@ function isSupported(u: string): boolean {
   return protocol === "https:" || protocol === "http:";
 }
 
-/** Whether the page at `u` is one threads pulls, a Notion page or a GitHub issue. */
-function isPulled(u: string): boolean {
-  const { hostname, pathname } = new URL(u);
-  return (
-    NOTION_HOSTS.includes(hostname) ||
-    (hostname === "github.com" && /^\/[^/]+\/[^/]+\/issues\/\d+\/?$/.test(pathname))
-  );
-}
-
 /**
  * What the panel says when the page has no threads: what it is, with how to comment in a tooltip.
  */
 function emptyText(): { text: string; title: string } {
   if (!url || !isSupported(url)) return { text: "Not a web page", title: "" };
-  if (isPulled(url)) return { text: "", title: "Alt-click or Alt-i the page to comment" };
+  if (pageSite === null) return { text: "", title: "" };
+  if (pageSite !== "web") return { text: "", title: "Alt-click or Alt-i the page to comment" };
   if (conversation === null) {
     return {
       text: "No conversation",
@@ -193,15 +186,15 @@ function emptyText(): { text: string; title: string } {
 }
 
 /**
- * Whether two URLs are of the same page. A fragment never changes the page; Notion's and GitHub's
- * queries don't either, but other sites' do, as Hacker News's `item?id=`.
+ * Whether two URLs are of the same page. A fragment never changes the page; a pulled Notion or
+ * GitHub page's query doesn't either, but web pages' queries do, as Hacker News's `item?id=`.
  */
 function samePage(a: string | null, b: string | null): boolean {
   if (a === null || b === null) return a === b;
   const [x, y] = [new URL(a), new URL(b)];
-  const query = isPulled(a) ? "" : x.search;
+  const ignoreQuery = pageSite === "notion" || pageSite === "github";
   return (
-    x.origin === y.origin && x.pathname === y.pathname && query === (isPulled(a) ? "" : y.search)
+    x.origin === y.origin && x.pathname === y.pathname && (ignoreQuery || x.search === y.search)
   );
 }
 
@@ -223,6 +216,7 @@ async function takeTab(): Promise<void> {
 
 function setUrl(next: string | null): void {
   url = next;
+  pageSite = null;
   summary = null;
   level = 0;
   renderSummaryTools();
@@ -243,8 +237,10 @@ async function refresh(): Promise<void> {
   const requested = url;
   const next = await host({ type: "threads", url });
   if (url !== requested) return;
-  threads = next;
+  pageSite = next.site;
+  threads = next.threads;
   polling = true;
+  renderSummaryTools();
   render();
 }
 
@@ -269,10 +265,10 @@ function sendAnchors(): void {
     t.anchor ? [{ id: t.id, anchor: t.anchor, quote: quoteOf(t) }] : [],
   );
   if (draft) anchors.push({ id: DRAFT, anchor: draft.anchor, quote: draft.quote });
-  const key = JSON.stringify([anchors, active]);
+  const key = JSON.stringify([pageSite, anchors, active]);
   if (key === anchorsKey) return;
   anchorsKey = key;
-  const message: ToContent = { type: "anchors", anchors, active };
+  const message: ToContent = { type: "anchors", site: pageSite, anchors, active };
   // Rejects on pages without the content script: their threads are listed as not on the page.
   chrome.tabs.sendMessage(tabId, message).catch(() => {});
 }
@@ -290,18 +286,23 @@ async function submit(id: string, body: string): Promise<void> {
     if (!draft) return;
     const before = new Set(threads.map((t) => t.id));
     const quoted = draft.quote ? `> ${draft.quote}\n\n${body}` : body;
-    threads = await host({
+    const next = await host({
       type: "comment",
       url,
       anchor: await withImage(draft.anchor),
       body: quoted,
       repo: conversation,
     });
+    pageSite = next.site;
+    threads = next.threads;
     draft = null;
+    renderSummaryTools();
     setActive(threads.find((t) => !before.has(t.id))?.id ?? null);
     void attempt(markLinks);
   } else {
-    threads = await host({ type: "reply", url, threadId: id, body });
+    const next = await host({ type: "reply", url, threadId: id, body });
+    pageSite = next.site;
+    threads = next.threads;
     const card = cards.get(id);
     if (card) card.input.value = "";
     render();
@@ -617,7 +618,7 @@ let level = 0;
 let summarizing = false;
 
 function renderSummaryTools(): void {
-  const on = url !== null && isSupported(url) && !isPulled(url);
+  const on = url !== null && isSupported(url) && pageSite === "web";
   shorterButton.hidden = longerButton.hidden = !on;
   shorterButton.classList.toggle("busy", summarizing);
   shorterButton.disabled = summarizing || (summary !== null && level >= summary.levels.length);

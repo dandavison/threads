@@ -238,7 +238,7 @@ class Host:
         b, page_files = self.page(url)
         if not isinstance(b, WebPageBackend):
             die(
-                "threads summarizes web pages other than Notion pages and GitHub issues"
+                "threads summarizes web pages other than pulled Notion pages and GitHub issues"
             )
         if not page_files:
             if not start:
@@ -296,6 +296,7 @@ class Host:
             for file in in_root:
                 threads += self.file_threads(b, file, shown, now)
         return {
+            "site": b.site,
             "files": [str(f) for f in page_files],
             "repos": [str(root) for root in self.by_worktree(page_files)],
             "threads": threads,

@@ -117,11 +117,14 @@ def test_the_pulled_file_is_found_by_the_page_id_in_its_url(tmp_path: Path) -> N
     assert find_pulled_file(url, tmp_path)[1] == [file]
 
 
-def test_no_pulled_file_is_refused(tmp_path: Path) -> None:
+def test_unpulled_notion_page_falls_back_to_web_page(tmp_path: Path) -> None:
+    from threads.web import WebPageBackend
+
     doc, _ = pulled()
     git_repo(tmp_path / "repo")
-    with pytest.raises(ThreadsError, match="threads pull"):
-        find_pulled_file(doc.url, tmp_path)
+    b, page_files = find_pulled_file(doc.url, tmp_path)
+    assert isinstance(b, WebPageBackend)
+    assert page_files == []
 
 
 def test_two_pulled_files_are_refused(tmp_path: Path) -> None:

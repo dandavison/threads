@@ -1,4 +1,4 @@
-"""Any other web page, as a backend: one that is not a Notion page or GitHub issue.
+"""Any web page that hasn't been pulled or fetched, as a backend.
 
 Nothing is pulled. A page's file, in the repo of the conversation the person is
 having with an agent, records each part of the page they commented on: its text,
@@ -21,7 +21,6 @@ from urllib.parse import urlsplit, urlunsplit
 from threads import files
 from threads.backend import Anchor, one_file
 from threads.errors import die
-from threads.notion.backend import HOSTS as NOTION_HOSTS
 
 PART = re.compile(r"^<!-- part (\{.*\}) -->$")
 # How much of a part's text and HTML the file shows the agent.
@@ -31,16 +30,10 @@ HTML_CHARS = 2000
 
 class WebPageBackend:
     how = "commented on with threads"
+    site = "web"
 
     def owns(self, url: str) -> bool:
-        from threads.github.api import issue_ref
-
-        u = urlsplit(url)
-        return (
-            u.scheme in ("http", "https")
-            and u.hostname not in NOTION_HOSTS
-            and issue_ref(url) is None
-        )
+        return urlsplit(url).scheme in ("http", "https")
 
     def page_key(self, url: str) -> str:
         """The URL without its fragment, which a page's links to its own parts change."""

@@ -9,6 +9,7 @@ import {
   type FromContent,
   type PageInConversation,
   type Place,
+  type SiteName,
   type ToContent,
 } from "./messages";
 import { notion } from "./notion";
@@ -16,8 +17,13 @@ import { findQuote, NOTION_HOSTS, type Site, text } from "./site";
 import { blocks, show } from "./summary";
 import { contextOf, web } from "./web";
 
-/** The site of the page now: GitHub moves between pages without reloading. */
-function site(): Site | null {
+const SITES: Record<SiteName, Site> = { notion, github, web };
+
+/** The site the native host chose for the page, once the panel has told us. */
+let pageSite: SiteName | null = null;
+
+/** The site for a URL before the panel tells us whether it has been pulled. */
+function defaultSite(): Site | null {
   if (NOTION_HOSTS.includes(location.hostname)) return notion;
   if (
     location.hostname === "github.com" &&
@@ -26,6 +32,11 @@ function site(): Site | null {
     return github;
   }
   return location.protocol === "https:" || location.protocol === "http:" ? web : null;
+}
+
+/** The site of the page now: GitHub moves between pages without reloading. */
+function site(): Site | null {
+  return pageSite ? SITES[pageSite] : defaultSite();
 }
 
 let anchors: { id: string; anchor: Anchor; quote: string | null }[] = [];
@@ -38,10 +49,14 @@ function send(message: FromContent): void {
   chrome.runtime.sendMessage(message);
 }
 
-function resolveAll(): void {
+function findAnchor(anchor: Anchor): Element | null {
   const s = site();
+  return s?.find(anchor) ?? (s !== web ? web.find(anchor) : null);
+}
+
+function resolveAll(): void {
   parts.clear();
-  for (const { id, anchor } of anchors) parts.set(id, s?.find(anchor) ?? null);
+  for (const { id, anchor } of anchors) parts.set(id, findAnchor(anchor));
   highlight();
   report();
 }
@@ -137,13 +152,14 @@ chrome.runtime.onMessage.addListener((message: ToContent, _sender, sendResponse)
     linked = new Map(message.pages.map((p) => [p.url, p]));
     markLinks();
   } else if (message.type === "anchors") {
+    if (message.site !== null) pageSite = message.site;
     anchors = message.anchors;
     active = message.active;
     resolveAll();
   } else if (message.type === "blocks" || message.type === "summary") {
     if (site() !== web) {
       sendResponse({
-        error: "threads summarizes web pages other than Notion pages and GitHub issues",
+        error: "threads summarizes web pages other than pulled Notion pages and GitHub issues",
       });
       return;
     }
@@ -255,6 +271,7 @@ function isMarking(record: MutationRecord): boolean {
 setInterval(() => {
   if (location.href === href) return;
   href = location.href;
+  pageSite = null;
   anchors = [];
   parts.clear();
   highlight();
@@ -292,7 +309,13 @@ function hideOutline(): void {
 
 function partAt(target: EventTarget | null): { anchor: Anchor; element: Element } | null {
   if (!(target instanceof Element)) return null;
-  return site()?.partAt(target) ?? null;
+  const s = site();
+  const part = s?.partAt(target) ?? null;
+  if (part) return part;
+  // Before the panel tells us whether a Notion page or GitHub issue is pulled, allow commenting
+  // on any element a web page can comment on (such as an image).
+  if (pageSite === null && s !== null && s !== web) return web.partAt(target);
+  return null;
 }
 
 /** What is under the pointer, for Alt-i. */
@@ -343,9 +366,15 @@ function compose(part: { anchor: Anchor; element: Element }): void {
   const shown = s ? text(s, part.element) : "";
   const quote = selectedIn(part.element);
   selection = null;
-  // On a web page, the agent is told what the page shows there.
-  const anchor =
-    s === web ? { ...part.anchor, context: contextOf(part.element, quote) } : part.anchor;
+  // On a web page (or a Notion/GitHub page before we know whether it is pulled), include the web
+  // anchor and what the page shows there, for the agent.
+  let anchor: Anchor = part.anchor;
+  if (s === web) {
+    anchor = { ...part.anchor, context: contextOf(part.element, quote) };
+  } else if (pageSite === null) {
+    const webPart = web.partAt(part.element);
+    anchor = { ...webPart?.anchor, ...part.anchor, context: contextOf(part.element, quote) };
+  }
   CSS.highlights.set("threads-active", new Highlight(...ranges(part.element, quote)));
   send({ type: "compose", url: location.href, anchor, text: shown, quote });
 }

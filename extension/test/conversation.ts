@@ -198,6 +198,40 @@ try {
     Math.abs(imageCardTop - imageTop) < 40,
     `the image's card is beside it (${imageCardTop}, ${imageTop})`,
   );
+
+  // An unpulled GitHub issue is commented on the same as any other web page.
+  const issueUrl = "https://github.com/dandavison/delta-maintenance/issues/26";
+  const issueHtml = `<!doctype html><html><head><title>Issue 26</title></head><body>
+  <h1 data-testid="issue-title">Issue 26</h1>
+  <div data-testid="issue-body-viewer"><div data-testid="markdown-body">
+    <p id="issue-p">Unpulled issue paragraph.</p>
+  </div></div></body></html>`;
+  await page.route(issueUrl, (route) =>
+    route.fulfill({ contentType: "text/html", body: issueHtml }),
+  );
+  await page.goto(issueUrl);
+  await panel.waitForFunction(
+    () => document.getElementById("empty")?.textContent === "conversation",
+    undefined,
+    { timeout: 15000 },
+  );
+  await comment("#issue-p", "Discuss this issue");
+  await panel.waitForFunction(
+    () => document.querySelector(".card")?.textContent?.includes("Discuss this issue"),
+    undefined,
+    { timeout: 15000 },
+  );
+  const issueFile = path.join(
+    repo,
+    "pages",
+    "github.com",
+    "dandavison-delta-maintenance-issues-26.md",
+  );
+  check(
+    fs.existsSync(issueFile) &&
+      fs.readFileSync(issueFile, "utf8").includes("> Unpulled issue paragraph."),
+    "an unpulled GitHub issue is recorded as a web page in the conversation's repo",
+  );
 } finally {
   await context.close();
   fs.rmSync(tmp, { recursive: true, force: true });

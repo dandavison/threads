@@ -18,6 +18,7 @@ HOSTS = ("www.notion.so", "notion.so", "app.notion.com", "www.notion.com", "noti
 
 class NotionBackend:
     how = "pulled with threads"
+    site = "notion"
 
     def __init__(self, profile: str | None) -> None:
         # The Chrome profile logged into Notion.

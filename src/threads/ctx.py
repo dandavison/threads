@@ -25,6 +25,7 @@ HEADER = re.compile(r"^### @\S+ on \S+ \((?:issue body|issuecomment-\d+)\)$")
 
 class CtxGitHubBackend:
     how = "fetched by ctx"
+    site = "github"
 
     def owns(self, url: str) -> bool:
         return issue_ref(url) is not None

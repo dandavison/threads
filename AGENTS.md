@@ -68,7 +68,8 @@ and remove what the code or a test now makes plain, or what no longer matters.
   - GitHub, fetched by ctx (`~/src/ctx`): one file per post, found by its `link`; the file as last
     committed stands for the pull. threads never pulls or pushes ctx's files. A page both pulled
     and fetched, or a post in two context repos, is refused.
-  - Any other web page: nothing is pulled. The native host keeps a file for the page,
+  - Any other web page (including a Notion page or GitHub issue that hasn't been pulled or
+    fetched): nothing is pulled. The native host keeps a file for the page,
     `pages/<host>/<path>.md`, in the repo of the conversation (below). The file records each part
     commented on: its text with the text around it and a CSS selector, which must pick out one
     place on the page, and what the page showed there, for the agent: its parent elements, HTML
@@ -343,8 +344,6 @@ Never weaken a refusal to make something work; tell the owner what was refused a
 ## Not built
 
 - Adding or deleting a GitHub comment from the file; pull requests.
-- Comments in the browser on a Notion page or GitHub issue that hasn't been pulled or fetched:
-  the content script anchors by block there, so those pages are not treated as web pages.
 - After a write, checking that each block's version rose only by push's own write, to report a
   concurrent edit that was overwritten.
 - Posting a reply written in delta tui to its Notion thread.

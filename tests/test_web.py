@@ -198,6 +198,7 @@ def test_the_pages_threads_are_found_again_wherever_the_conversation_is(
 
 def test_a_page_with_no_threads_has_none(tmp_path: Path) -> None:
     assert Host(tmp_path).handle({"type": "threads", "url": URL}) == {
+        "site": "web",
         "files": [],
         "repos": [],
         "threads": [],
@@ -241,6 +242,7 @@ def test_a_link_added_to_the_conversation_is_found_there_from_anywhere(
     assert (repo / "pages/news.ycombinator.com/item-id-123.md").is_file()
     again = Host(tmp_path).handle({"type": "threads", "url": PAGE})
     assert again == {
+        "site": "web",
         "files": [str(repo / "pages/news.ycombinator.com/item-id-123.md")],
         "repos": [str(repo)],
         "threads": [],
@@ -266,15 +268,31 @@ def test_a_link_in_another_conversation_is_refused(tmp_path: Path, repo: Path) -
         Host(tmp_path).handle({"type": "attach", "url": URL, "repo": str(other)})
 
 
-def test_a_link_to_a_page_threads_pulls_is_refused(tmp_path: Path, repo: Path) -> None:
-    with pytest.raises(ThreadsError, match="threads pull"):
-        Host(tmp_path).handle(
-            {
-                "type": "attach",
-                "url": "https://github.com/acme/log/issues/7",
-                "repo": str(repo),
-            }
-        )
+def test_an_unpulled_github_issue_or_notion_page_can_be_commented_on_and_attached(
+    tmp_path: Path, repo: Path
+) -> None:
+    host = Host(tmp_path)
+    issue = "https://github.com/acme/log/issues/7"
+    notion = "https://www.notion.so/acme/Draft-4138fc5677388094b495e58760a3112c"
+
+    attached = host.handle({"type": "attach", "url": issue, "repo": str(repo)})
+    assert attached["site"] == "web"
+    assert (repo / "pages/github.com/acme-log-issues-7.md").is_file()
+
+    commented = host.handle(
+        {
+            "type": "comment",
+            "url": notion,
+            "anchor": anchor("Draft paragraph."),
+            "body": "Looks good?",
+            "repo": str(repo),
+        }
+    )
+    assert commented["site"] == "web"
+    assert [t["lineText"] for t in commented["threads"]] == ["> Draft paragraph."]
+    assert (
+        repo / "pages/www.notion.so/acme-Draft-4138fc5677388094b495e58760a3112c.md"
+    ).is_file()
 
 
 def test_a_link_with_no_conversation_to_add_it_to_is_refused(tmp_path: Path) -> None:

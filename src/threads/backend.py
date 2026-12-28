@@ -20,6 +20,8 @@ type Anchor = dict[str, Any]
 class Backend(Protocol):
     # How a file of this backend came to be, for the person: "pulled with threads".
     how: str
+    # Which content script adapter finds anchors on this backend's pages.
+    site: str
 
     def owns(self, url: str) -> bool: ...
 
