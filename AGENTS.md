@@ -4,8 +4,8 @@
 Chrome's side panel, with no local Markdown files, no git repository requirement, and no `delta`
 dependency.
 
-(Pulling Notion pages and GitHub issues to local Markdown files for review in `delta tui` lives in
-a separate repo: `~/src/delta-notion` / `dandavison/delta-notion`.)
+(Pulling Notion pages to local Markdown files for review in `delta tui` lives in a separate repo:
+`~/src/delta-notion` / `dandavison/delta-notion`.)
 
 It is for the owner alone; there are no other users and no backwards compatibility to keep.
 
