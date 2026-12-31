@@ -46,17 +46,30 @@ try {
   );
 
   // Listening icon shows when `threads listen` is active.
-  const listening = () => panel.getAttribute("#listening", "title");
+  const listening = () => panel.getAttribute("#listening", "data-tip");
   await panel.waitForFunction(
-    () => document.getElementById("listening")?.title.startsWith("No agent is listening"),
+    () => document.getElementById("listening")?.dataset.tip?.startsWith("No agent is listening"),
     undefined,
     { timeout: 15000 },
   );
   check(true, "the listening icon says no agent is listening");
+  await panel.bringToFront();
+  await panel.hover("#listening");
+  const tip = () =>
+    panel.evaluate(() => {
+      const el = document.querySelector<HTMLElement>("#tip:not([hidden])");
+      const box = el?.getBoundingClientRect();
+      const fits = box && box.left >= 0 && box.right <= innerWidth && box.width > 0;
+      return fits ? el?.textContent : null;
+    });
+  check(
+    (await tip()) === "No agent is listening",
+    "an icon's tooltip is there as soon as the pointer is on it, within the panel",
+  );
   const listener = spawnThreads(["listen", URL, "--agent", "watcher"], "abc");
   await panel
     .waitForFunction(
-      () => document.getElementById("listening")?.title.includes("watcher is listening"),
+      () => document.getElementById("listening")?.dataset.tip?.includes("watcher is listening"),
       undefined,
       { timeout: 15000 },
     )
@@ -68,12 +81,18 @@ try {
   );
   const titled = await panel
     .waitForFunction(
-      () => document.getElementById("listening")?.title.includes("Fix the parser"),
+      () => document.getElementById("listening")?.dataset.tip?.includes("Fix the parser"),
       undefined,
       { timeout: 8000 },
     )
     .catch(() => null);
   check(titled !== null, `it says what the agent's session is called: ${await listening()}`);
+  check(
+    (await tip())?.includes("Fix the parser") === true,
+    "a tooltip that is showing changes with what it says",
+  );
+  await panel.mouse.move(100, 500);
+  check((await tip()) === null, "it goes when the pointer does");
   listener.kill();
   await new Promise((resolve) => listener.once("exit", resolve));
 
@@ -86,7 +105,7 @@ try {
     });
     const exited = new Promise((resolve) => agent.once("exit", resolve));
     await panel.waitForFunction(
-      () => document.getElementById("listening")?.title.includes("bot is listening"),
+      () => document.getElementById("listening")?.dataset.tip?.includes("bot is listening"),
       undefined,
       { timeout: 15000 },
     );
@@ -189,7 +208,7 @@ try {
 
   // A comment sent to a session, with no agent listening.
   await panel.waitForFunction(
-    () => document.getElementById("listening")?.title === "No agent is listening",
+    () => document.getElementById("listening")?.dataset.tip === "No agent is listening",
     undefined,
     { timeout: 15000 },
   );
