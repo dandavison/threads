@@ -167,3 +167,14 @@ def test_an_agent_is_told_of_a_comment_on_the_whole_page(
     agents.send(store, thread_id, None)
     assert prompt(sent()) == f"Comment on {page_key(URL)}\n\nWhat is this about?"
     assert bodies(store, thread_id)[-1] == ("bot", "It is **fine**.")
+
+
+def test_words_selected_on_the_page_are_quoted_once(tmp_path: Path, sent: Any) -> None:
+    store = Store(tmp_path)
+    thread_id = store.comment(URL, anchor("delta"), "> delta\n\nIs there a precedent?")
+    store.give(thread_id, "bot", "abc")
+    agents.send(store, thread_id, None)
+    assert (
+        prompt(sent())
+        == f"Comment on {page_key(URL)}\n\n> delta\n\nIs there a precedent?"
+    )
