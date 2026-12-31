@@ -44,14 +44,13 @@ Keep this file true. After each change, rewrite what became untrue and remove st
 
 ### Agent sessions (`src/threads/agents.py`)
 
-- A comment can be sent to an agent session with no agent listening. The agents are those in delta's
-  config (`delta.agent`, as `claude delta tui acp claude`), whose commands speak the Agent Client
-  Protocol; `delta tui acp` sends to a session where it is open, in Rex or tmux, and otherwise starts
-  the agent. `delta tui sessions` lists the sessions, and wormhole's server the worktrees.
+- A comment can be sent to an agent session with no agent listening, by delta: `delta tui send` sends
+  a message to a session of an agent in delta's config, where it is open, in Rex or tmux, or starts
+  the agent to answer it, and prints what comes of it. `delta tui sessions` lists the sessions, and
+  wormhole's server the worktrees. How agents are spoken to belongs in delta, not here.
 - The native host marks the thread's messages `working` and starts `threads send <id>`, which
   outlives it, as Chrome ends the host when the panel closes. It posts progress and the reply, or the
-  message becomes `failed`, with why, which the thread shows. It takes the same lock on a session as
-  delta tui does (`hold`).
+  message becomes `failed`, with why, which the thread shows.
 - A thread keeps its session (`threads.session_id`, `session_agent`); titles and directories are
   looked up, as they change. A listener's session is found by `delta tui sessions --current`.
 - A reply goes to its thread's session, or to that session's listener if it is listening. A new
@@ -87,8 +86,7 @@ Keep this file true. After each change, rewrite what became untrue and remove st
 - `make extension`: builds `extension/dist`; bump the minor version in `extension/manifest.json`
   on every extension change, then reload unpacked at `chrome://extensions`.
 - `make test-extension`: Playwright Chromium end-to-end tests (`extension/test/`). They and the unit
-  tests use a stand-in agent (`tests/fake_agent.py`), delta and git config: never let a test reach
-  the owner's sessions.
+  tests use a stand-in delta (`tests/fake_delta.py`): never let a test reach the owner's sessions.
 - `make skill`: regenerates and installs `SKILL.md` to `~/.claude-personal/skills/threads/`,
   `~/.agents/skills/threads/`, and `~/src/devenv/skills/threads/` (commit only `threads/SKILL.md`
   in `~/src/devenv/skills`).

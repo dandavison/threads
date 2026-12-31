@@ -1,6 +1,7 @@
-"""Sending a thread to an agent's session, with an agent that is `fake_agent.py`."""
+"""Sending a thread to an agent's session, with a delta that is `fake_delta.py`."""
 
 import json
+import os
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -12,18 +13,20 @@ from tests.test_store import URL, anchor
 from threads import agents, listeners
 from threads.store import Store, page_key
 
-FAKE = Path(__file__).with_name("fake_agent.py")
+FAKE = Path(__file__).with_name("fake_delta.py")
 
 
 @pytest.fixture
 def sent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[[], list[Any]]:
-    """What the agent `bot`, in a git config of the test's, was sent."""
+    """What delta was given to send."""
     log = tmp_path / "log"
-    config = tmp_path / "gitconfig"
-    config.write_text(f"[delta]\n\tagent = bot '{sys.executable}' '{FAKE}'\n")
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
+    bin = tmp_path / "bin"
+    bin.mkdir()
+    delta = bin / "delta"
+    delta.write_text(f"#!/bin/sh\nexec '{sys.executable}' '{FAKE}' \"$@\"\n")
+    delta.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin}:{os.environ['PATH']}")
     monkeypatch.setenv("FAKE_LOG", str(log))
-    monkeypatch.setenv("TMPDIR", str(tmp_path))
     return lambda: [json.loads(line) for line in log.read_text().splitlines()]
 
 
@@ -35,8 +38,8 @@ def ask(store: Store, session: str, agent: str = "bot") -> str:
 
 
 def prompt(sent: list[Any]) -> str:
-    [asked] = [m for m in sent if m.get("method") == "session/prompt"]
-    return asked["params"]["prompt"][0]["text"]
+    [asked] = sent
+    return asked["message"]
 
 
 def bodies(store: Store, thread_id: str) -> list[tuple[str | None, str]]:
@@ -58,18 +61,6 @@ def test_a_new_session_answers_and_is_the_threads(tmp_path: Path, sent: Any) -> 
     assert store.claim_next() is None
 
 
-def test_an_open_session_is_told_the_same(
-    tmp_path: Path, sent: Any, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("FAKE", "open")
-    store = Store(tmp_path)
-    ask(store, "abc")
-    assert (
-        prompt(sent())
-        == f"Comment on {store.all_threads()[0]['pageUrl']}\n\n> One.\n\nIs it right?"
-    )
-
-
 def test_a_later_message_says_only_what_is_new(tmp_path: Path, sent: Any) -> None:
     store = Store(tmp_path)
     thread_id = ask(store, "abc")
@@ -83,48 +74,32 @@ def test_a_later_message_says_only_what_is_new(tmp_path: Path, sent: Any) -> Non
 
 
 @pytest.mark.parametrize(
-    ("does", "agent", "why"),
+    ("fails", "agent", "why"),
     [
-        (
-            "refuse",
-            "bot",
-            "Couldn't ask bot: its session is waiting for you. Answer it there",
-        ),
-        ("crash", "bot", "Couldn't ask bot: fake-agent isn't installed"),
-        ("", "other", "Couldn't ask other: other isn't an agent in delta's config"),
+        ("Couldn't ask bot: do this", "bot", "Couldn't ask bot: do this"),
+        ("", "x", "Couldn't ask x: it isn't an agent in delta's config"),
     ],
 )
 def test_the_thread_says_why_it_could_not_be_answered(
     tmp_path: Path,
     sent: Any,
     monkeypatch: pytest.MonkeyPatch,
-    does: str,
+    fails: str,
     agent: str,
     why: str,
 ) -> None:
-    monkeypatch.setenv("FAKE", does)
+    monkeypatch.setenv("FAKE_FAILS", fails)
     store = Store(tmp_path)
     thread_id = ask(store, "abc", agent)
     failed = store.thread(thread_id)["agent"]
     assert failed is not None and (failed["state"], failed["error"]) == ("failed", why)
     assert bodies(store, thread_id) == [(None, "Is it right?")]
     # Another message, which does go through, is not held up by it.
-    monkeypatch.setenv("FAKE", "")
+    monkeypatch.setenv("FAKE_FAILS", "")
     store.user_reply(thread_id, "Again?")
     store.give(thread_id, "bot", "abc")
     agents.send(store, thread_id, None)
     assert store.thread(thread_id)["agent"] is None
-
-
-def test_permission_is_refused_and_the_reply_says_so(
-    tmp_path: Path, sent: Any, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("FAKE", "ask")
-    store = Store(tmp_path)
-    thread_id = ask(store, "abc")
-    assert bodies(store, thread_id)[-1][1] == (
-        "It is **fine**.\n\n(Permission refused: rm x)"
-    )
 
 
 def test_a_thread_says_which_session_took_it_by_listening(tmp_path: Path) -> None:
@@ -161,8 +136,9 @@ def test_a_session_works_in_the_directory_it_is_given(
     thread_id = store.comment(URL, anchor("One."), "Is it right?")
     store.give(thread_id, "bot", "new")
     agents.send(store, thread_id, str(tree))
-    [new] = [m for m in sent() if m.get("method") == "session/new"]
-    assert new["params"]["cwd"] == str(tree)
+    [new] = sent()
+    assert new["session"] is None
+    assert Path(new["cwd"]).resolve() == tree.resolve()
 
 
 def test_no_worktrees_are_listed_without_wormhole(

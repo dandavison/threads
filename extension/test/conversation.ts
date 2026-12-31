@@ -231,7 +231,7 @@ try {
   );
   const log = fs.readFileSync(`${tmp}/agent-log`, "utf8");
   check(
-    log.includes('"sessionId": "abc"') && log.includes("Overrated by whom?"),
+    log.includes('"session": "abc"') && log.includes("Overrated by whom?"),
     "the session was sent the comment",
   );
 
