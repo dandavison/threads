@@ -378,9 +378,10 @@ function render(): void {
     card.input.hidden = item.id !== active || awaiting;
     showTarget(card, item.thread, !card.input.hidden, state === "waiting");
   }
-  const writing = document.activeElement === compose.input || compose.input.value !== "";
   compose.el.hidden = url === null || !isSupported(url);
-  showTarget(compose, null, writing, false);
+  // Where comments on the page go, if they go somewhere: if not, enter asks.
+  showTarget(compose, null, true, false);
+  compose.target.hidden = targetOf(null) === null;
   ({ text: empty.textContent, title: empty.title } = emptyText());
   empty.hidden = items.length > 0;
   if (tipOf && !tipOf.isConnected) showTip(null);
@@ -435,7 +436,6 @@ function makeCard(id: string): Card {
     el.className = "";
     el.id = "compose";
     el.append(input, target);
-    for (const event of ["focus", "blur"]) input.addEventListener(event, render);
     return { el, content, input, target, key: "" };
   }
   el.append(chevron, content, input, target);
@@ -790,14 +790,24 @@ function sessionRows(tree: Worktree): Row[] {
     }));
 }
 
-/** The rows with every word typed: an agent's name finds its new session first. */
+/** The rows with every word typed, what was typed exactly first, then what starts with it. */
 function found(): Row[] {
   const words = chooserInput.value.toLowerCase().split(/\s+/).filter(Boolean);
   const rows = choosingIn ? sessionRows(choosingIn) : worktreeRows();
-  return rows.filter((row) => {
-    const text = `${row.title} ${row.where}`.toLowerCase();
-    return words.every((word) => text.includes(word));
-  });
+  const typed = words.join(" ");
+  // What was typed exactly first, then what starts with it, each in the order they were in.
+  const rank = (row: Row) => {
+    const title = row.title.toLowerCase();
+    return title === typed ? 0 : title.startsWith(typed) ? 1 : 2;
+  };
+  return rows
+    .filter((row) => {
+      const text = `${row.title} ${row.where}`.toLowerCase();
+      return words.every((word) => text.includes(word));
+    })
+    .map((row, i) => ({ row, i }))
+    .sort((a, b) => rank(a.row) - rank(b.row) || a.i - b.i)
+    .map(({ row }) => row);
 }
 
 function choose(session: Session): void {
