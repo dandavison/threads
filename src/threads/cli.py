@@ -11,7 +11,7 @@ from typing import Annotated, Any
 import typer
 import typer.core
 
-from threads import browser, listeners
+from threads import agents, browser, listeners
 from threads.errors import ThreadsError
 from threads.store import Store
 
@@ -133,9 +133,10 @@ def listen(
     """Wait for a comment from Chrome (on `url`, or on any page if omitted),
     print the thread and page context, and exit."""
     store = Store()
-    with listeners.register(store.state_dir, url, agent, Path.cwd()):
+    session = agents.current_session()
+    with listeners.register(store.state_dir, url, agent, Path.cwd(), session):
         while True:
-            thread = store.claim_next(url=url, agent=agent)
+            thread = store.claim_next(url=url, agent=agent, session=session)
             if thread is not None:
                 sys.stdout.write(format_thread_for_agent(thread))
                 return
@@ -229,6 +230,15 @@ def install_browser() -> None:
         + "\n"
     )
     print(f"wrote {wrapper}\nwrote {manifest}", file=sys.stderr)
+
+
+@app.command(hidden=True)
+def send(
+    thread_id: Annotated[str, typer.Argument()],
+    cwd: Annotated[str, typer.Option("--cwd")] = "",
+) -> None:
+    """Send a thread to its agent session and post the answer, for the native host."""
+    agents.send(Store(), thread_id, cwd or None)
 
 
 @app.command(

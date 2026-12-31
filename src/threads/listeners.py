@@ -30,6 +30,7 @@ def register(
     url: str | None,
     agent: str | None,
     cwd: Path,
+    session: str | None = None,
 ) -> Generator[None]:
     """Register the current process as listening for comments on `url` (or any page)."""
     directory = listeners_dir(state_dir)
@@ -47,6 +48,7 @@ def register(
                     "agent": agent,
                     "url": key,
                     "cwd": str(cwd),
+                    "session": session,
                     "started_at": now_iso(),
                 }
             )
@@ -88,6 +90,7 @@ def listening(state_dir: Path, url: str | None = None) -> list[dict[str, Any]]:
                 "agent": listener.get("agent"),
                 "url": target,
                 "cwd": listener.get("cwd"),
+                "session": listener.get("session"),
                 "startedAt": listener.get("started_at"),
                 "pane": pane_of(int(listener["pid"]), tmux),
             }

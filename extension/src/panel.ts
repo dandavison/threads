@@ -14,8 +14,10 @@ import {
   type Listener,
   type PageWithThreads,
   type Positions,
+  type Session,
   type TakeCompose,
   type ToContent,
+  type Worktree,
 } from "./messages";
 import { withImage } from "./web";
 
@@ -81,7 +83,13 @@ function icon(paths: string[]): SVGSVGElement {
   return svg;
 }
 
-type Card = { el: HTMLElement; content: HTMLElement; input: HTMLTextAreaElement; key: string };
+type Card = {
+  el: HTMLElement;
+  content: HTMLElement;
+  input: HTMLTextAreaElement;
+  target: HTMLButtonElement;
+  key: string;
+};
 const cards = new Map<string, Card>();
 
 // The native host, `threads native-host`, runs while the panel is open.
@@ -243,12 +251,14 @@ async function submit(id: string, body: string): Promise<void> {
       url,
       anchor: await withImage(draft.anchor),
       body: quoted,
+      session: sessionFor(null),
     });
     draft = null;
     setActive(threads.find((t) => !before.has(t.id))?.id ?? null);
     void attempt(markLinks);
   } else {
-    threads = await host({ type: "reply", url, threadId: id, body });
+    const thread = threads.find((t) => t.id === id) ?? null;
+    threads = await host({ type: "reply", url, threadId: id, body, session: sessionFor(thread) });
     const card = cards.get(id);
     if (card) card.input.value = "";
     render();
@@ -284,6 +294,7 @@ function render(): void {
     const awaiting = state === "waiting" || state === "working";
     card.el.classList.toggle("pulsing", awaiting);
     card.input.hidden = item.id !== active || awaiting;
+    showTarget(card, item.thread, !card.input.hidden);
   }
   ({ text: empty.textContent, title: empty.title } = emptyText());
   empty.hidden = items.length > 0;
@@ -317,7 +328,14 @@ function createCard(id: string): Card {
   chevron.type = "button";
   chevron.title = "Fold or unfold";
   chevron.append(icon(CHEVRON));
-  el.append(chevron, content, input);
+  const target = document.createElement("button");
+  target.className = "target";
+  target.type = "button";
+  target.addEventListener("click", (e) => {
+    e.stopPropagation();
+    openChooser(id);
+  });
+  el.append(chevron, content, input, target);
   el.addEventListener("click", (e) => {
     const onTop = e.target instanceof Element && e.target.closest(".chevron, .quote");
     if (onTop || collapsed.has(id)) {
@@ -326,7 +344,7 @@ function createCard(id: string): Card {
     }
     if (active !== id) setActive(id);
   });
-  const card = { el, content, input, key: "" };
+  const card = { el, content, input, target, key: "" };
   cards.set(id, card);
   return card;
 }
@@ -353,6 +371,7 @@ function cardContent(thread: HostThread | null, quote: string): HTMLElement[] {
     nodes.push(div("summary", replies > 0 ? `${opening} · ${replies} more` : opening));
   }
   const agent = thread?.agent;
+  if (agent?.state === "failed") nodes.push(div("status failed", agent.error));
   if (agent?.state === "silent") {
     nodes.push(div("status", `No word from the agent since ${formatTime(agent.since)}`));
   }
@@ -483,6 +502,10 @@ async function refreshListeners(): Promise<void> {
   }
   const { listeners } = await call<{ listeners: Listener[] }>({ type: "listeners", url: page });
   if (page !== url) return;
+  if (JSON.stringify(listeners) !== JSON.stringify(listening)) {
+    listening = listeners;
+    render();
+  }
   listeningIcon.hidden = false;
   listeningIcon.classList.toggle("on", listeners.length > 0);
   listeningIcon.title =
@@ -490,7 +513,8 @@ async function refreshListeners(): Promise<void> {
       ? "No agent is listening"
       : listeners
           .map((l) => {
-            const where = l.cwd ? ` in ${l.cwd.split("/").at(-1)}` : "";
+            const title = sessions.find((s) => s.session === l.session)?.title;
+            const where = `${title ? ` in ${title}` : ""}${l.cwd ? `, ${shortDir(l.cwd)}` : ""}`;
             const pane = l.pane
               ? `, in tmux ${l.pane.session}:${l.pane.window} (${l.pane.id})`
               : "";
@@ -498,6 +522,209 @@ async function refreshListeners(): Promise<void> {
           })
           .join("\n");
 }
+
+// The session a comment goes to: that of its thread, or for a new thread the one chosen, or else
+// the one last used on the page. An agent that listens is given a comment that has no other.
+
+let listening: Listener[] = [];
+let sessions: Session[] = [];
+let worktrees: Worktree[] = [];
+/** The session chosen for each page's new threads, or for a thread. */
+const chosen = new Map<string, Session>();
+/** Sessions whose names have been asked for, so that one no agent has is asked for once. */
+const named = new Set<string>();
+
+async function refreshSessions(): Promise<void> {
+  ({ sessions, worktrees } = await call<{ sessions: Session[]; worktrees: Worktree[] }>({
+    type: "sessions",
+  }));
+  render();
+  renderChooser();
+}
+
+function shortDir(dir: string): string {
+  return dir.replace(/^\/(Users|home)\/[^/]+/, "~");
+}
+
+/** The worktree `dir` is in, or one of its own if wormhole has none. */
+function worktreeOf(dir: string): Worktree {
+  const within = worktrees.filter((w) => dir === w.dir || dir.startsWith(`${w.dir}/`));
+  within.sort((a, b) => b.dir.length - a.dir.length);
+  return within[0] ?? { name: shortDir(dir), dir };
+}
+
+function known(id: string | null | undefined): Session | null {
+  if (!id) return null;
+  if (!named.has(id) && !sessions.some((s) => s.session === id)) {
+    named.add(id);
+    void attempt(refreshSessions);
+  }
+  return sessions.find((s) => s.session === id) ?? null;
+}
+
+/** Whom a comment in `thread`, or a new thread, goes to. */
+function targetOf(thread: HostThread | null): Session | Listener | null {
+  const choice = chosen.get(thread?.id ?? url ?? "");
+  if (choice) return choice;
+  const last = thread ?? threads.findLast((t) => t.session !== null);
+  const its = last?.session?.id ?? null;
+  const [first] = listening;
+  const listener = listening.find((l) => l.session !== null && l.session === its);
+  if (listener) return listener;
+  if (thread && its) return known(its) ?? first ?? null;
+  return first ?? known(its);
+}
+
+/** The session a comment is sent to, or null if it is left for an agent that listens. */
+function sessionFor(thread: HostThread | null): Session | null {
+  const target = targetOf(thread);
+  return target && "startedAt" in target ? null : target;
+}
+
+function showTarget(card: Card, thread: HostThread | null, writing: boolean): void {
+  const target = writing ? targetOf(thread) : known(thread?.session?.id);
+  card.target.hidden = !writing && target === null;
+  card.target.disabled = !writing;
+  if (target === null) {
+    card.target.textContent = "No session";
+    card.target.title = "Choose the session this goes to";
+    return;
+  }
+  const isListener = "startedAt" in target;
+  const session = isListener ? known(target.session) : target;
+  const dir = isListener ? target.cwd : target.dir;
+  const title = session ? titleOf(session) : (isListener && target.agent) || "An agent";
+  card.target.textContent = dir ? `${title} · ${worktreeOf(dir).name}` : title;
+  const state = isListener ? "listening" : session?.open ? "open" : "";
+  card.target.title = [session?.agent ?? (isListener ? target.agent : ""), state, dir]
+    .filter(Boolean)
+    .join(", ");
+}
+
+const chooser = document.getElementById("chooser") as HTMLElement;
+const chooserInput = chooser.querySelector("input") as HTMLInputElement;
+const chooserList = chooser.querySelector(".list") as HTMLElement;
+let choosingFor: string | null = null;
+/** The worktree chosen, in which a session is chosen next. */
+let choosingIn: Worktree | null = null;
+let chooserAt = 0;
+
+function openChooser(card: string): void {
+  choosingFor = card;
+  choosingIn = null;
+  chooserInput.value = "";
+  chooserAt = 0;
+  chooser.hidden = false;
+  renderChooser();
+  chooserInput.focus();
+  void attempt(refreshSessions);
+}
+
+function closeChooser(): void {
+  const card = choosingFor;
+  choosingFor = null;
+  chooser.hidden = true;
+  if (card) cards.get(card)?.input.focus();
+}
+
+type Row = { title: string; where: string; choose: () => void };
+
+function titleOf(session: Session): string {
+  if (session.session === "new") return `New ${session.agent} session`;
+  return session.title ?? session.session.slice(0, 8);
+}
+
+/** The worktrees, the last visited first, then the other directories that have sessions. */
+function worktreeRows(): Row[] {
+  const all = new Map(worktrees.map((w) => [w.dir, w]));
+  for (const { dir } of sessions) {
+    if (dir && worktreeOf(dir).dir === dir && !all.has(dir)) all.set(dir, worktreeOf(dir));
+  }
+  return [...all.values()].map((w) => ({
+    title: w.name,
+    where: shortDir(w.dir),
+    choose: () => {
+      choosingIn = w;
+      chooserInput.value = "";
+      chooserAt = 0;
+      renderChooser();
+      chooserInput.focus();
+    },
+  }));
+}
+
+/** A new session of each agent in the worktree `tree`, then those it has. */
+function sessionRows(tree: Worktree): Row[] {
+  return sessions
+    .filter((s) => s.session === "new" || (s.dir && worktreeOf(s.dir).dir === tree.dir))
+    .map((s) => (s.session === "new" ? { ...s, dir: tree.dir } : s))
+    .map((s) => ({
+      title: titleOf(s),
+      where: s.session === "new" ? "" : [s.agent, s.open && "open"].filter(Boolean).join(" · "),
+      choose: () => choose(s),
+    }));
+}
+
+/** The rows with every word typed: an agent's name finds its new session first. */
+function found(): Row[] {
+  const words = chooserInput.value.toLowerCase().split(/\s+/).filter(Boolean);
+  const rows = choosingIn ? sessionRows(choosingIn) : worktreeRows();
+  return rows.filter((row) => {
+    const text = `${row.title} ${row.where}`.toLowerCase();
+    return words.every((word) => text.includes(word));
+  });
+}
+
+function choose(session: Session): void {
+  const key = choosingFor === DRAFT ? url : choosingFor;
+  if (key) chosen.set(key, session);
+  closeChooser();
+  render();
+}
+
+function renderChooser(): void {
+  if (chooser.hidden) return;
+  chooserInput.placeholder = choosingIn ? `Session in ${choosingIn.name}` : "Worktree";
+  const rows = found();
+  chooserAt = Math.max(0, Math.min(chooserAt, rows.length - 1));
+  chooserList.replaceChildren(
+    ...rows.map(({ title, where, choose }, i) => {
+      const row = div(i === chooserAt ? "row selected" : "row");
+      row.append(span("title", title));
+      if (where) row.append(span("where", where));
+      row.addEventListener("click", choose);
+      return row;
+    }),
+  );
+  chooserList.querySelector(".selected")?.scrollIntoView({ block: "nearest" });
+}
+
+/** Go back to the worktrees from the sessions of one, or close the chooser. */
+function back(): void {
+  if (!choosingIn) {
+    closeChooser();
+    return;
+  }
+  choosingIn = null;
+  chooserInput.value = "";
+  chooserAt = 0;
+  renderChooser();
+}
+
+chooserInput.addEventListener("input", () => {
+  chooserAt = 0;
+  renderChooser();
+});
+chooserInput.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" || (e.key === "Backspace" && choosingIn && !chooserInput.value)) back();
+  else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    chooserAt += e.key === "ArrowDown" ? 1 : -1;
+    renderChooser();
+  } else if (e.key === "Enter" && !e.isComposing) {
+    found()[chooserAt]?.choose();
+  }
+});
 
 // Page summary controls.
 

@@ -44,7 +44,10 @@ CREATE TABLE IF NOT EXISTS threads (
     anchor_json TEXT NOT NULL,
     context_json TEXT NOT NULL,
     quote_line TEXT NOT NULL,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    -- The agent session it is discussed in: the agent's name in delta's config, if known.
+    session_id TEXT,
+    session_agent TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_threads_page_url ON threads(page_url);
 
@@ -67,7 +70,8 @@ CREATE TABLE IF NOT EXISTS messages (
     agent TEXT,
     created_at TEXT NOT NULL,
     claimed_at TEXT,
-    active_at TEXT
+    active_at TEXT,
+    error TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_messages_state_page ON messages(state, page_url);
 CREATE INDEX IF NOT EXISTS idx_messages_thread_id ON messages(thread_id);
@@ -79,6 +83,10 @@ CREATE TABLE IF NOT EXISTS summaries (
     created_at TEXT NOT NULL
 );
 """
+
+
+# Columns a database made earlier may lack.
+ADDED = [("threads", "session_id"), ("threads", "session_agent"), ("messages", "error")]
 
 
 def page_key(url: str) -> str:
@@ -145,6 +153,8 @@ def agent_state(
     if msg is None:
         return None
     state = msg["state"]
+    if state == "failed":
+        return {"state": "failed", "since": msg["active_at"], "error": msg["error"]}
     if state == "waiting":
         return {"state": "waiting", "since": msg["created_at"]}
     if state == "working":
@@ -168,6 +178,10 @@ class Store:
         self.db_path = self.state_dir / "threads.db"
         with self._connect() as conn:
             conn.executescript(SCHEMA)
+            for table, column in ADDED:
+                have = conn.execute(f"PRAGMA table_info({table})").fetchall()
+                if column not in {row["name"] for row in have}:
+                    conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.db_path, timeout=5.0)
@@ -269,6 +283,51 @@ class Store:
                 (thread_id, row["page_url"], ts),
             )
 
+    def thread(self, thread_id: str) -> dict[str, Any]:
+        with self._connect() as conn:
+            row = conn.execute("SELECT 1 FROM threads WHERE id = ?", (thread_id,))
+            if row.fetchone() is None:
+                die(f"No thread {thread_id}")
+            return self._load_thread(conn, thread_id, datetime.now(UTC))
+
+    def set_session(self, thread_id: str, agent: str | None, session: str) -> None:
+        """Say which session the thread is discussed in."""
+        with self._connect() as conn:
+            conn.execute(
+                "UPDATE threads SET session_id = ?, session_agent = ? WHERE id = ?",
+                (session, agent, thread_id),
+            )
+
+    def give(self, thread_id: str, agent: str, session: str) -> None:
+        """Give the thread's waiting messages to the agent's session, rather than to an agent
+        that listens."""
+        self.set_session(thread_id, agent, session)
+        ts = now_iso()
+        with self._connect() as conn:
+            conn.execute(
+                """
+                UPDATE messages
+                SET state = 'working', agent = ?, claimed_at = ?, active_at = ?
+                WHERE thread_id = ? AND state = 'waiting'
+                """,
+                (agent, ts, ts, thread_id),
+            )
+
+    def fail(self, thread_id: str, error: str) -> None:
+        """Say why the thread's messages couldn't be answered."""
+        with self._connect() as conn:
+            conn.execute(
+                "DELETE FROM comments WHERE thread_id = ? AND unfinished = 1",
+                (thread_id,),
+            )
+            conn.execute(
+                """
+                UPDATE messages SET state = 'failed', error = ?, active_at = ?
+                WHERE thread_id = ? AND state = 'working'
+                """,
+                (error, now_iso(), thread_id),
+            )
+
     def progress(self, thread_id: str, body: str, agent: str = "agent") -> None:
         """Record an agent's in-progress update on `thread_id`."""
         ts = now_iso()
@@ -303,7 +362,7 @@ class Store:
             )
 
     def reply(self, thread_id: str, body: str, agent: str = "agent") -> None:
-        """Post an agent's reply to `thread_id` and mark pending messages done."""
+        """Post an agent's reply to `thread_id` and mark its messages done."""
         ts = now_iso()
         comment_id = secrets.token_hex(6)
         with self._connect() as conn:
@@ -336,9 +395,13 @@ class Store:
             )
 
     def claim_next(
-        self, url: str | None = None, agent: str | None = None
+        self,
+        url: str | None = None,
+        agent: str | None = None,
+        session: str | None = None,
     ) -> dict[str, Any] | None:
-        """Atomically claim the oldest waiting message (for `url` or any page)."""
+        """Atomically claim the oldest waiting message (for `url` or any page), for the agent
+        listening in `session`, if known."""
         key = page_key(url) if url is not None else None
         conn = self._connect()
         try:
@@ -373,6 +436,11 @@ class Store:
                 """,
                 (agent, ts, ts, msg["id"]),
             )
+            if session is not None:
+                conn.execute(
+                    "UPDATE threads SET session_id = ?, session_agent = NULL WHERE id = ?",
+                    (session, msg["thread_id"]),
+                )
             thread = self._load_thread(conn, msg["thread_id"], datetime.now(UTC))
             conn.execute("COMMIT")
             return thread
@@ -420,8 +488,7 @@ class Store:
         msg = conn.execute(
             """
             SELECT * FROM messages
-            WHERE thread_id = ? AND state IN ('waiting', 'working')
-            ORDER BY id DESC LIMIT 1
+            WHERE thread_id = ? ORDER BY id DESC LIMIT 1
             """,
             (thread_id,),
         ).fetchone()
@@ -436,6 +503,9 @@ class Store:
             "anchor": json.loads(t["anchor_json"]),
             "context": json.loads(t["context_json"]),
             "agent": agent_state(msg, progress_body, now),
+            "session": {"id": t["session_id"], "agent": t["session_agent"]}
+            if t["session_id"]
+            else None,
             "comments": [
                 {
                     "id": c["id"],

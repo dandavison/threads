@@ -65,8 +65,14 @@ export const DRAFT = "draft";
 /** Requests to the native host. */
 export type HostRequest =
   | { type: "threads"; url: string }
-  | { type: "comment"; url: string; anchor: Anchor; body: string }
-  | { type: "reply"; url: string; threadId: string; body: string }
+  /** With no `session`, a comment or reply waits for an agent that listens. */
+  | { type: "comment"; url: string; anchor: Anchor; body: string; session: Session | null }
+  | { type: "reply"; url: string; threadId: string; body: string; session: Session | null }
+  /**
+   * The sessions of the agents delta is configured with: answered with
+   * `{ sessions, worktrees }`.
+   */
+  | { type: "sessions" }
   /** Every page that has threads: answered with `{ pages: PageWithThreads[] }`. */
   | { type: "pages" }
   /** The agents running `threads listen` for `url`: answered with `{ listeners }`. */
@@ -76,11 +82,25 @@ export type HostRequest =
   /** Have an agent summarize the page: answered with `{ levels }`. */
   | { type: "summarize"; url: string; blocks: Block[] };
 
+/** An agent's session. `session` is its id, or `new` for one not made yet, in `dir`. */
+export type Session = {
+  session: string;
+  agent: string;
+  title: string | null;
+  dir: string | null;
+  open: boolean;
+};
+
+/** A worktree that wormhole knows, or another directory that has sessions. */
+export type Worktree = { name: string; dir: string };
+
 /** An agent running `threads listen`, with its tmux pane if found. */
 export type Listener = {
   agent: string | null;
   url: string | null;
   cwd: string | null;
+  /** The id of the session it runs in, if known. */
+  session: string | null;
   startedAt: string;
   pane: { id: string; session: string; window: string } | null;
 };
@@ -116,12 +136,13 @@ export type HostComment = {
 
 /**
  * What an agent is doing about a thread: `waiting` to be given its latest comment, `working` on
- * it, or `silent`, having shown no sign of work for ten minutes.
+ * it, or `silent`, having shown no sign of work for ten minutes; or why it couldn't be asked.
  */
 export type AgentState =
   | { state: "waiting"; since: string }
   | { state: "working"; since: string; progress: string | null }
-  | { state: "silent"; since: string };
+  | { state: "silent"; since: string }
+  | { state: "failed"; since: string; error: string };
 
 export type HostThread = {
   id: string;
@@ -129,6 +150,8 @@ export type HostThread = {
   anchor: Anchor | null;
   /** Null if no agent has a comment in the thread to answer. */
   agent: AgentState | null;
+  /** The session it is discussed in, if known. */
+  session: { id: string; agent: string | null } | null;
   comments: HostComment[];
 };
 

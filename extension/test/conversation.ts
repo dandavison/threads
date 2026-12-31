@@ -166,6 +166,57 @@ try {
     "a comment on an image saves the image for the agent",
   );
 
+  // A comment sent to a session, with no agent listening.
+  await page.bringToFront();
+  await page.click("#first", { modifiers: ["Alt"] });
+  const draft = '.card:has(textarea[placeholder="Comment"])';
+  await panel.waitForSelector(`${draft} .target`);
+  check(
+    (await panel.textContent(`${draft} .target`)) === "No session",
+    "a new comment says it goes to no session",
+  );
+  await panel.click(`${draft} .target`);
+  await panel.waitForSelector("#chooser .row", { timeout: 15000 });
+  check(
+    (await panel.textContent("#chooser .row.selected")) === "/work/parser/work/parser",
+    "the worktrees that have sessions are listed first",
+  );
+  await panel.keyboard.press("Enter");
+  await panel.waitForSelector("#chooser .row:nth-child(2)");
+  await panel.keyboard.type("bot");
+  check(
+    (await panel.textContent("#chooser .row.selected")) === "New bot session",
+    "with an agent's name typed, its new session is selected",
+  );
+  await panel.keyboard.press("Enter");
+  check(
+    (await panel.textContent(`${draft} .target`)) === "New bot session · /work/parser",
+    "a new session is in the worktree chosen",
+  );
+  await panel.click(`${draft} .target`);
+  await panel.keyboard.press("Enter");
+  await panel.keyboard.type("parser");
+  await panel.keyboard.press("Enter");
+  check(
+    (await panel.textContent(`${draft} .target`)) === "Fix the parser · /work/parser",
+    "the session chosen is shown with its directory",
+  );
+  await panel.click(`${draft} textarea`);
+  await panel.keyboard.type("Overrated by whom?");
+  await panel.keyboard.press("Enter");
+  const asked = '.card:has-text("Overrated by whom?")';
+  await panel.waitForSelector(`${asked} strong:text("fine")`, { timeout: 15000 });
+  check(
+    (await panel.textContent(`${asked} .target`)) === "Fix the parser · /work/parser" &&
+      (await panel.$(`${asked}.pulsing`)) === null,
+    "its reply is in the thread, which shows the session",
+  );
+  const log = fs.readFileSync(`${tmp}/agent-log`, "utf8");
+  check(
+    log.includes('"sessionId": "abc"') && log.includes("Overrated by whom?"),
+    "the session was sent the comment",
+  );
+
   // Comment directly on a GitHub issue with no local markdown or repo setup.
   const issueUrl = "https://github.com/dandavison/delta-maintenance/issues/26";
   const issueHtml = `<!doctype html><html><head><title>Issue 26</title></head><body>

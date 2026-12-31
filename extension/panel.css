@@ -426,3 +426,85 @@ textarea[hidden] {
 .card.collapsed .chevron {
   transform: rotate(-90deg);
 }
+
+/* The session a thread is in, or a comment goes to. */
+.target {
+  display: block;
+  max-width: 100%;
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.target:disabled {
+  cursor: default;
+}
+
+.target:hover:not(:disabled) {
+  color: var(--fg);
+}
+
+.target[hidden],
+.card.collapsed .target,
+#chooser[hidden] {
+  display: none;
+}
+
+.status.failed {
+  color: var(--error);
+}
+
+#chooser {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+#chooser input {
+  margin: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+  color: inherit;
+  font: inherit;
+  outline: none;
+}
+
+#chooser .list {
+  overflow-y: auto;
+}
+
+#chooser .row {
+  padding: 5px 12px;
+  cursor: pointer;
+}
+
+#chooser .row.selected,
+#chooser .row:hover {
+  background: var(--code-bg);
+}
+
+#chooser .title,
+#chooser .where {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+#chooser .where {
+  color: var(--muted);
+  font-size: 11px;
+}
