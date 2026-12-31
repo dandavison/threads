@@ -54,12 +54,11 @@ def test_a_new_session_answers_and_is_the_threads(tmp_path: Path, sent: Any) -> 
     assert thread["session"] == {"id": "made", "agent": "bot"}
     assert thread["agent"] is None
     text = prompt(sent())
-    for told in ("Is it right?", "> One.", page_key(URL), "Answer directly"):
-        assert told in text
+    assert text == f"Comment on {page_key(URL)}\n\n> One.\n\nIs it right?"
     assert store.claim_next() is None
 
 
-def test_an_open_session_is_told_only_what_the_person_would_type(
+def test_an_open_session_is_told_the_same(
     tmp_path: Path, sent: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("FAKE", "open")
