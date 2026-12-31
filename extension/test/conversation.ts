@@ -161,6 +161,21 @@ try {
     "once the agent has replied, the card has a reply box",
   );
 
+  // A reply longer than the card has room for scrolls within it, under the box.
+  const long = Array.from({ length: 80 }, (_, i) => `Line ${i} of a long answer.`).join("\n\n");
+  threads(["reply", shown.id, "--agent", "bot"], long);
+  await panel.waitForFunction(
+    () => document.querySelector(".card")?.textContent?.includes("Line 79"),
+    undefined,
+    { timeout: 15000 },
+  );
+  const inView = await panel.$eval(".card", (el) => {
+    const box = el.querySelector("textarea")?.getBoundingClientRect();
+    const card = el.getBoundingClientRect();
+    return box !== undefined && box.height > 0 && box.bottom <= card.bottom && box.top >= card.top;
+  });
+  check(inView, "the reply box of a card too long for the panel is in view at its bottom");
+
   await page.reload();
   await panel.waitForFunction(
     () => document.querySelector(".card")?.textContent?.includes("persists its progress"),
