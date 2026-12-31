@@ -83,6 +83,40 @@ function icon(paths: string[]): SVGSVGElement {
   return svg;
 }
 
+// Tooltips, in place of the browser's, which take a second to appear.
+
+const tip = document.getElementById("tip") as HTMLElement;
+let tipOf: HTMLElement | null = null;
+
+function setTip(el: HTMLElement, text: string): void {
+  if (el.dataset.tip === text) return;
+  el.dataset.tip = text;
+  if (el.textContent) el.ariaDescription = text;
+  else el.ariaLabel = text;
+  if (el === tipOf) showTip(el);
+}
+
+/** Show the tooltip of `el` under it, or over it where there is no room, or hide it. */
+function showTip(el: HTMLElement | null): void {
+  tipOf = el;
+  tip.hidden = !el?.dataset.tip;
+  if (!el || tip.hidden) return;
+  tip.textContent = el.dataset.tip ?? "";
+  const at = el.getBoundingClientRect();
+  const left = Math.min(at.left, document.documentElement.clientWidth - tip.offsetWidth - 4);
+  const under = at.bottom + 4;
+  const fits = under + tip.offsetHeight <= innerHeight;
+  tip.style.left = `${Math.max(4, left)}px`;
+  tip.style.top = `${fits ? under : at.top - tip.offsetHeight - 4}px`;
+}
+
+document.addEventListener("pointerover", (e) => {
+  const el = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-tip]") : null;
+  if (el !== tipOf) showTip(el);
+});
+document.documentElement.addEventListener("pointerleave", () => showTip(null));
+document.addEventListener("pointerdown", () => showTip(null));
+
 type Card = {
   el: HTMLElement;
   content: HTMLElement;
@@ -303,6 +337,7 @@ function render(): void {
   }
   ({ text: empty.textContent, title: empty.title } = emptyText());
   empty.hidden = items.length > 0;
+  if (tipOf && !tipOf.isConnected) showTip(null);
   layout();
 }
 
@@ -331,7 +366,7 @@ function createCard(id: string): Card {
   const chevron = document.createElement("button");
   chevron.className = "chevron";
   chevron.type = "button";
-  chevron.title = "Fold or unfold";
+  setTip(chevron, "Fold or unfold");
   chevron.append(icon(CHEVRON));
   const target = document.createElement("button");
   target.className = "target";
@@ -514,7 +549,7 @@ async function refreshListeners(): Promise<void> {
   }
   listeningIcon.hidden = false;
   listeningIcon.classList.toggle("on", listeners.length > 0);
-  listeningIcon.title =
+  const said =
     listeners.length === 0
       ? "No agent is listening"
       : listeners
@@ -527,6 +562,7 @@ async function refreshListeners(): Promise<void> {
             return `${l.agent ?? "An agent"} is listening${where}${pane}, since ${formatTime(l.startedAt)}`;
           })
           .join("\n");
+  setTip(listeningIcon, said);
 }
 
 // The session a comment goes to: that of its thread, or for a new thread the one chosen, or else
@@ -601,7 +637,7 @@ function showTarget(card: Card, thread: HostThread | null, writing: boolean, wai
   card.target.disabled = !writing && !waits;
   if (target === null) {
     card.target.textContent = "No session";
-    card.target.title = "Choose the session this goes to";
+    setTip(card.target, "Choose the session this goes to");
     return;
   }
   const isListener = "startedAt" in target;
@@ -610,9 +646,10 @@ function showTarget(card: Card, thread: HostThread | null, writing: boolean, wai
   const title = session ? titleOf(session) : (isListener && target.agent) || "An agent";
   card.target.textContent = dir ? `${title} · ${worktreeOf(dir).name}` : title;
   const state = isListener ? "listening" : session?.open ? "open" : "";
-  card.target.title = [session?.agent ?? (isListener ? target.agent : ""), state, dir]
+  const about = [session?.agent ?? (isListener ? target.agent : ""), state, dir]
     .filter(Boolean)
     .join(", ");
+  setTip(card.target, about);
 }
 
 const chooser = document.getElementById("chooser") as HTMLElement;

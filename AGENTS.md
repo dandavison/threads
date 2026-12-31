@@ -19,7 +19,8 @@ Keep this file true. After each change, rewrite what became untrue and remove st
   (`Cmd+Shift+F/W/E/P`, double-click, `Shift+Enter`); `threads` uses `Alt-click`, `Alt-i`,
   `Alt-T`.
 - Place a thread on a part of the page only when the anchor matches uniquely; never guess.
-- Keep the side panel minimal, with icons rather than visible instructions (hints go in tooltips).
+- Keep the side panel minimal, with icons rather than visible instructions (hints go in tooltips:
+  those of icons with `setTip`, as the browser's own take a second to appear).
 - Stay harness-agnostic: the owner uses Claude Code and Google Antigravity.
 
 ## How it works

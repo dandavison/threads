@@ -10,11 +10,12 @@
   <body>
     <div id="error" hidden></div>
     <div id="notice" hidden></div>
+    <div id="tip" role="tooltip" hidden></div>
     <div id="tools">
       <span id="listening" hidden></span>
-      <button id="longer" type="button" title="Longer summary" hidden></button>
-      <button id="shorter" type="button" title="Shorter summary" hidden></button>
-      <button id="fold" type="button" title="Fold every thread"></button>
+      <button id="longer" type="button" data-tip="Longer summary" aria-label="Longer summary" hidden></button>
+      <button id="shorter" type="button" data-tip="Shorter summary" aria-label="Shorter summary" hidden></button>
+      <button id="fold" type="button" data-tip="Fold every thread" aria-label="Fold every thread"></button>
     </div>
     <div id="chooser" hidden>
       <input type="text" />

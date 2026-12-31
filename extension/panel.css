@@ -508,3 +508,24 @@ textarea[hidden] {
   color: var(--muted);
   font-size: 11px;
 }
+
+#tip {
+  position: fixed;
+  z-index: 4;
+  max-width: calc(100% - 8px);
+  box-sizing: border-box;
+  padding: 3px 7px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--card);
+  color: var(--fg);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.15);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  pointer-events: none;
+}
+
+#tip[hidden] {
+  display: none;
+}
