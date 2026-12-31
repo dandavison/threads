@@ -21,7 +21,8 @@ export type TestHost = {
   reply: (thread: string, body: string) => void;
 };
 
-export function testHost(): TestHost {
+/** `wormhole`, the port of a stand-in for wormhole's server, if there is one. */
+export function testHost(wormhole = 1): TestHost {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "threads-test-"));
   const stateDir = path.join(tmp, "state");
   fs.mkdirSync(stateDir, { recursive: true });
@@ -42,8 +43,8 @@ export function testHost(): TestHost {
     THREADS_STATE_DIR: stateDir,
     PATH: `${bin}:${process.env.PATH}`,
     FAKE_SESSIONS: sessions.map((s) => JSON.stringify(s)).join("\n"),
-    // Nothing listens there: no wormhole.
-    WORMHOLE_PORT: "1",
+    // Nothing listens on port 1: no wormhole.
+    WORMHOLE_PORT: String(wormhole),
     FAKE_LOG: path.join(tmp, "agent-log"),
   };
 
