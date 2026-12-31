@@ -23,7 +23,7 @@ try {
   const panel = await context.newPage();
   await panel.goto(`chrome-extension://${EXTENSION_ID}/panel.html?tab=${tabId}`);
 
-  const box = "#bottom textarea";
+  const box = "#compose textarea";
   const ready = await panel
     .waitForFunction(
       (selector) => document.activeElement === document.querySelector(selector),
@@ -62,6 +62,22 @@ try {
   check(
     log.includes(JSON.stringify(`Comment on ${URL}\n\nWhat is this page about?`)),
     "the agent is told the page and the comment",
+  );
+
+  // Another comment on the page goes to the session made for the first.
+  await panel.click(box);
+  await panel.keyboard.type("And who wrote it?");
+  await panel.keyboard.press("Enter");
+  const second = '#bottom .card:has-text("And who wrote it?")';
+  await panel.waitForSelector(`${second} strong:text("fine")`, { timeout: 15000 });
+  const sent = fs
+    .readFileSync(`${tmp}/agent-log`, "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+  check(
+    sent.length === 2 && sent[1].session === "made",
+    `a later comment on the page goes to the session made for the first: ${JSON.stringify(sent.map((s) => s.session))}`,
   );
 } finally {
   await context.close();
