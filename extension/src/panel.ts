@@ -245,7 +245,24 @@ async function refresh(): Promise<void> {
   if (url !== requested) return;
   threads = next;
   polling = true;
+  for (const [thread, choice] of making) {
+    const made = threads.find((t) => t.id === thread)?.session?.id;
+    if (!made) continue;
+    making.delete(thread);
+    if (url && chosen.get(url) === choice)
+      chosen.set(url, { ...choice, session: made, title: null });
+  }
   render();
+}
+
+/**
+ * The threads whose comment started a new session, with the choice of a new session it was sent
+ * with: once the session is made, the page's later comments go to it, not to another new one.
+ */
+const making = new Map<string, Session>();
+
+function madeIn(thread: string | null, session: Session | null): void {
+  if (thread && session?.session === "new") making.set(thread, session);
 }
 
 async function takeCompose(): Promise<void> {
@@ -289,31 +306,36 @@ async function submit(id: string, body: string): Promise<void> {
     openChooser(id, () => submit(id, body));
     return;
   }
+  const before = new Set(threads.map((t) => t.id));
+  const started = () => threads.find((t) => !before.has(t.id))?.id ?? null;
   if (id === PAGE) {
     const title = tabId === null ? "" : ((await chrome.tabs.get(tabId)).title ?? "");
+    const session = sessionFor(null);
     threads = await host({
       type: "comment",
       url,
       anchor: { page: true, context: { title } },
       body,
-      session: sessionFor(null),
+      session,
     });
+    madeIn(started(), session);
     compose.input.value = "";
     compose.input.style.height = "auto";
     render();
   } else if (id === DRAFT) {
     if (!draft) return;
-    const before = new Set(threads.map((t) => t.id));
+    const session = sessionFor(null);
     const quoted = draft.quote ? `> ${draft.quote}\n\n${body}` : body;
     threads = await host({
       type: "comment",
       url,
       anchor: await withImage(draft.anchor),
       body: quoted,
-      session: sessionFor(null),
+      session,
     });
     draft = null;
-    setActive(threads.find((t) => !before.has(t.id))?.id ?? null);
+    madeIn(started(), session);
+    setActive(started());
     void attempt(markLinks);
   } else {
     const thread = threads.find((t) => t.id === id) ?? null;
@@ -685,7 +707,11 @@ function showTarget(card: Card, thread: HostThread | null, writing: boolean, wai
     return;
   }
   const isListener = "startedAt" in target;
-  const session = isListener ? known(target.session) : target;
+  const session = isListener
+    ? known(target.session)
+    : target.session === "new"
+      ? target
+      : (known(target.session) ?? target);
   const dir = isListener ? target.cwd : target.dir;
   const title = session ? titleOf(session) : (isListener && target.agent) || "An agent";
   card.target.textContent = dir ? `${title} · ${worktreeOf(dir).name}` : title;

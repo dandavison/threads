@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "threads",
-  "version": "0.35.0",
+  "version": "0.35.1",
   "description": "Comment threads on any web page, beside the page, answered by an agent.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA6ol6tAGRmt1xHyJQKBwZIsUdRCRvxOg94Sy2rwW5c/yt8RUQxMiePAbKAuaUuatqJEZMC3oUbji8GBGTmCi2buGMhLuiqPHEVGGiiR/00G1lOHK5/9EInv6d2UVg11MnKZQkVGS5l5zoksSJqAVWQAod/jl0Ti8kCmwN//fLe+Hye85CHDMfnComHWkzjse3DrX7nHiQjjjnzdY9lkSTZF/tyVI0l9LUHN0Ay8I7zhM7tEaIILEvroZXzqwQC85z28voa6LfWDq0l7s14NJTpdg2WoiZ8Wu0lbZ9uHs3p/YTBkvcsAL3aDZjWsGw2IJJcH83jBSQKX4kkdacCr62MwIDAQAB",
   "permissions": ["nativeMessaging", "sidePanel", "tabs"],
