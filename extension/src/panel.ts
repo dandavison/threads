@@ -519,7 +519,7 @@ async function refreshListeners(): Promise<void> {
       ? "No agent is listening"
       : listeners
           .map((l) => {
-            const title = sessions.find((s) => s.session === l.session)?.title;
+            const title = known(l.session)?.title;
             const where = `${title ? ` in ${title}` : ""}${l.cwd ? `, ${shortDir(l.cwd)}` : ""}`;
             const pane = l.pane
               ? `, in tmux ${l.pane.session}:${l.pane.window} (${l.pane.id})`
