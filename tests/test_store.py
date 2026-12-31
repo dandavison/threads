@@ -120,3 +120,19 @@ def test_image_without_downloaded_data_is_refused(tmp_path: Path) -> None:
     store = Store(tmp_path)
     with pytest.raises(ThreadsError, match="Couldn.t download the image"):
         store.comment(URL, image_anchor(None), "What is this?")
+
+
+PAGE_ANCHOR: dict[str, object] = {
+    "page": True,
+    "context": {"title": "Ask HN: Durable agents?"},
+}
+
+
+def test_a_comment_can_be_on_the_whole_page(tmp_path: Path) -> None:
+    store = Store(tmp_path)
+    thread_id = store.comment(URL, PAGE_ANCHOR, "What is this about?")
+    [thread] = store.threads_for_page(URL)
+    assert thread["id"] == thread_id
+    assert thread["anchor"] == {"page": True}
+    assert thread["lineText"] == ""
+    assert thread["context"] == {"title": "Ask HN: Durable agents?"}

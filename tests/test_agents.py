@@ -154,3 +154,16 @@ def test_a_comment_an_agent_has_taken_is_not_given_to_another(tmp_path: Path) ->
     store.claim_next(agent="bot", session="listener")
     assert not store.give(thread_id, "other", "abc")
     assert store.thread(thread_id)["session"] == {"id": "listener", "agent": None}
+
+
+def test_an_agent_is_told_of_a_comment_on_the_whole_page(
+    tmp_path: Path, sent: Any
+) -> None:
+    from tests.test_store import PAGE_ANCHOR
+
+    store = Store(tmp_path)
+    thread_id = store.comment(URL, PAGE_ANCHOR, "What is this about?")
+    store.give(thread_id, "bot", "abc")
+    agents.send(store, thread_id, None)
+    assert prompt(sent()) == f"Comment on {page_key(URL)}\n\nWhat is this about?"
+    assert bodies(store, thread_id)[-1] == ("bot", "It is **fine**.")
