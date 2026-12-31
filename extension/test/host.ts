@@ -16,6 +16,8 @@ export type TestHost = {
   profile: string;
   threads: (args: string[], input?: string) => string;
   spawnThreads: (args: string[]) => ReturnType<typeof spawn>;
+  /** Have the person reply in a thread, leaving it for an agent that listens. */
+  reply: (thread: string, body: string) => void;
 };
 
 export function testHost(): TestHost {
@@ -77,5 +79,9 @@ export function testHost(): TestHost {
     execFileSync(PYTHON, ["-m", "threads.cli", ...args], { env, input }).toString();
   const spawnThreads = (args: string[]) =>
     spawn(PYTHON, ["-m", "threads.cli", ...args], { env, stdio: "ignore" });
-  return { tmp, stateDir, profile, threads, spawnThreads };
+  const reply = (thread: string, body: string) => {
+    const python = "import sys; from threads.store import Store; Store().user_reply(*sys.argv[1:])";
+    execFileSync(PYTHON, ["-c", python, thread, body], { env });
+  };
+  return { tmp, stateDir, profile, threads, spawnThreads, reply };
 }

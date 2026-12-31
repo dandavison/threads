@@ -20,7 +20,7 @@ icons:
 # Drives the extension headlessly in Playwright's Chromium, with this checkout's native host.
 test-extension: extension
 	uv sync -q
-	cd extension && for t in test/comment-box.ts test/conversation.ts test/summary.ts; do \
+	cd extension && for t in test/comment-box.ts test/conversation.ts test/session.ts test/summary.ts; do \
 		node --experimental-strip-types --no-warnings $$t || exit 1; \
 	done
 
