@@ -68,6 +68,8 @@ export type HostRequest =
   /** With no `session`, a comment or reply waits for an agent that listens. */
   | { type: "comment"; url: string; anchor: Anchor; body: string; session: Session | null }
   | { type: "reply"; url: string; threadId: string; body: string; session: Session | null }
+  /** Send a thread whose comment waits for an agent that listens to `session` instead. */
+  | { type: "send"; url: string; threadId: string; session: Session }
   /**
    * The sessions of the agents delta is configured with: answered with
    * `{ sessions, worktrees }`.

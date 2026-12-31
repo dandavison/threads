@@ -242,6 +242,10 @@ function setActive(id: string | null): void {
 
 async function submit(id: string, body: string): Promise<void> {
   if (url === null) return;
+  if (targetOf(threads.find((t) => t.id === id) ?? null) === null) {
+    openChooser(id, () => submit(id, body));
+    return;
+  }
   if (id === DRAFT) {
     if (!draft) return;
     const before = new Set(threads.map((t) => t.id));
@@ -292,9 +296,10 @@ function render(): void {
     card.el.classList.toggle("collapsed", collapsed.has(item.id));
     const state = item.thread?.agent?.state;
     const awaiting = state === "waiting" || state === "working";
-    card.el.classList.toggle("pulsing", awaiting);
+    // With no agent listening, nothing is being done about one that waits.
+    card.el.classList.toggle("pulsing", awaiting && (state === "working" || listening.length > 0));
     card.input.hidden = item.id !== active || awaiting;
-    showTarget(card, item.thread, !card.input.hidden);
+    showTarget(card, item.thread, !card.input.hidden, state === "waiting");
   }
   ({ text: empty.textContent, title: empty.title } = emptyText());
   empty.hidden = items.length > 0;
@@ -333,7 +338,8 @@ function createCard(id: string): Card {
   target.type = "button";
   target.addEventListener("click", (e) => {
     e.stopPropagation();
-    openChooser(id);
+    const waits = threads.find((t) => t.id === id)?.agent?.state === "waiting";
+    openChooser(id, waits ? () => sendWaiting(id) : null);
   });
   el.append(chevron, content, input, target);
   el.addEventListener("click", (e) => {
@@ -581,10 +587,18 @@ function sessionFor(thread: HostThread | null): Session | null {
   return target && "startedAt" in target ? null : target;
 }
 
-function showTarget(card: Card, thread: HostThread | null, writing: boolean): void {
-  const target = writing ? targetOf(thread) : known(thread?.session?.id);
-  card.target.hidden = !writing && target === null;
-  card.target.disabled = !writing;
+/**
+ * Show whom a comment being written in the card goes to, or one that is waiting, either of which
+ * can be changed, or else the thread's session.
+ */
+function showTarget(card: Card, thread: HostThread | null, writing: boolean, waits: boolean): void {
+  const target = waits
+    ? (listening[0] ?? null)
+    : writing
+      ? targetOf(thread)
+      : known(thread?.session?.id);
+  card.target.hidden = !writing && !waits && target === null;
+  card.target.disabled = !writing && !waits;
   if (target === null) {
     card.target.textContent = "No session";
     card.target.title = "Choose the session this goes to";
@@ -609,7 +623,11 @@ let choosingFor: string | null = null;
 let choosingIn: Worktree | null = null;
 let chooserAt = 0;
 
-function openChooser(card: string): void {
+/** What is done once a session is chosen, if anything. */
+let onceChosen: (() => Promise<void>) | null = null;
+
+function openChooser(card: string, then: (() => Promise<void>) | null): void {
+  onceChosen = then;
   choosingFor = card;
   choosingIn = null;
   chooserInput.value = "";
@@ -679,6 +697,15 @@ function choose(session: Session): void {
   const key = choosingFor === DRAFT ? url : choosingFor;
   if (key) chosen.set(key, session);
   closeChooser();
+  render();
+  if (onceChosen) void attempt(onceChosen);
+}
+
+/** Send a thread whose comment is waiting to the session chosen for it. */
+async function sendWaiting(id: string): Promise<void> {
+  const session = chosen.get(id);
+  if (url === null || !session) return;
+  threads = await host({ type: "send", url, threadId: id, session });
   render();
 }
 

@@ -41,6 +41,9 @@ class Host:
                 self.store.user_reply(thread_id, body)
                 self.send(thread_id, request.get("session"))
                 return {"threads": self.store.threads_for_page(url)}
+            case {"type": "send", "url": str(url), "threadId": str(thread_id)}:
+                self.send(thread_id, request.get("session"))
+                return {"threads": self.store.threads_for_page(url)}
             case {"type": "pages"}:
                 return {"pages": self.store.pages()}
             case {"type": "listeners", "url": str(url)}:
@@ -62,7 +65,8 @@ class Host:
         listens."""
         match session:
             case {"agent": str(agent), "session": str(id), **more}:
-                self.store.give(thread_id, agent, id)
+                if not self.store.give(thread_id, agent, id):
+                    return  # An agent that listens has just taken it.
                 cwd = more.get("dir")
                 agents.start(thread_id, cwd if isinstance(cwd, str) else None)
 

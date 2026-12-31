@@ -57,7 +57,9 @@ Keep this file true. After each change, rewrite what became untrue and remove st
 - A reply goes to its thread's session, or to that session's listener if it is listening. A new
   thread goes to the session chosen for the page, or else to a listener, or else to the session last
   used on the page (`targetOf` in `panel.ts`). The line under a comment box says which, with the
-  worktree, and a click on it chooses a worktree and then a session in it, or a new one there.
+  worktree, and a click on it chooses a worktree and then a session in it, or a new one there. Enter with
+  nowhere for the comment to go opens the same list before sending it, and a comment left waiting,
+  as when its listener stops, can be given a session on that line.
 
 ### Chrome extension (`extension/`)
 

@@ -78,7 +78,7 @@ export function testHost(): TestHost {
   const threads = (args: string[], input = "") =>
     execFileSync(PYTHON, ["-m", "threads.cli", ...args], { env, input }).toString();
   const spawnThreads = (args: string[]) =>
-    spawn(PYTHON, ["-m", "threads.cli", ...args], { env, stdio: "ignore" });
+    spawn(PYTHON, ["-m", "threads.cli", ...args], { env, stdio: ["ignore", "pipe", "ignore"] });
   const reply = (thread: string, body: string) => {
     const python = "import sys; from threads.store import Store; Store().user_reply(*sys.argv[1:])";
     execFileSync(PYTHON, ["-c", python, thread, body], { env });

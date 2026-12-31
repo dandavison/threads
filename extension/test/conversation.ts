@@ -69,14 +69,28 @@ try {
   listener.kill();
   await new Promise((resolve) => listener.once("exit", resolve));
 
-  const comment = async (part: string, body: string) => {
+  /** Comment on a part of the page while an agent listens, giving what the agent is told. */
+  const comment = async (part: string, body: string): Promise<string> => {
+    const agent = spawnThreads(["listen", page.url(), "--agent", "bot"]);
+    let told = "";
+    agent.stdout?.on("data", (data) => {
+      told += data;
+    });
+    const exited = new Promise((resolve) => agent.once("exit", resolve));
+    await panel.waitForFunction(
+      () => document.getElementById("listening")?.title.includes("bot is listening"),
+      undefined,
+      { timeout: 15000 },
+    );
     await page.bringToFront();
     await page.click(part, { modifiers: ["Alt"] });
     await panel.click('.card textarea[placeholder="Comment"]');
     await panel.keyboard.type(body);
     await panel.keyboard.press("Enter");
+    await exited;
+    return told;
   };
-  await comment("#second", "Why is it **durable**?");
+  const listened = await comment("#second", "Why is it **durable**?");
 
   const card = ".card";
   await panel.waitForSelector(`${card} strong`, { timeout: 15000 });
@@ -88,7 +102,7 @@ try {
     (await panel.$(`${card}.pulsing`)) !== null &&
       !(await panel.isVisible(`${card} textarea`)) &&
       !(await panel.textContent(card))?.includes("Waiting"),
-    "while the comment waits for an agent, the card pulses with no reply box, and says nothing",
+    "while the comment is with an agent, the card pulses with no reply box, and says nothing",
   );
   const [shown] = JSON.parse(threads(["show", URL, "--json"])).threads;
   check(shown?.pageUrl === URL, "the thread is stored for the page URL");
@@ -98,8 +112,7 @@ try {
   const partTop = await page.$eval("#second", (e) => e.getBoundingClientRect().top);
   check(Math.abs(cardTop - partTop) < 40, `the card is beside its part (${cardTop}, ${partTop})`);
 
-  // An agent picks the message up and replies.
-  const listened = threads(["listen", URL, "--agent", "bot"]);
+  // The agent replies.
   check(
     listened.includes(`New comment on thread ${shown.id}`),
     "threads listen receives the comment",
@@ -167,6 +180,11 @@ try {
   );
 
   // A comment sent to a session, with no agent listening.
+  await panel.waitForFunction(
+    () => document.getElementById("listening")?.title === "No agent is listening",
+    undefined,
+    { timeout: 15000 },
+  );
   await page.bringToFront();
   await page.click("#first", { modifiers: ["Alt"] });
   const draft = '.card:has(textarea[placeholder="Comment"])';
@@ -230,13 +248,12 @@ try {
   await panel.waitForFunction(() => document.querySelectorAll(".card").length === 0, undefined, {
     timeout: 15000,
   });
-  await comment("#issue-p", "Discuss this issue");
+  const issueListened = await comment("#issue-p", "Discuss this issue");
   await panel.waitForFunction(
     () => document.querySelector(".card")?.textContent?.includes("Discuss this issue"),
     undefined,
     { timeout: 15000 },
   );
-  const issueListened = threads(["listen", issueUrl, "--agent", "bot"]);
   check(
     issueListened.includes("Discuss this issue") && issueListened.includes(issueUrl),
     "a GitHub issue comment is delivered directly to threads listen",

@@ -298,13 +298,12 @@ class Store:
                 (session, agent, thread_id),
             )
 
-    def give(self, thread_id: str, agent: str, session: str) -> None:
+    def give(self, thread_id: str, agent: str, session: str) -> bool:
         """Give the thread's waiting messages to the agent's session, rather than to an agent
-        that listens."""
-        self.set_session(thread_id, agent, session)
+        that listens. False if it has none."""
         ts = now_iso()
         with self._connect() as conn:
-            conn.execute(
+            given = conn.execute(
                 """
                 UPDATE messages
                 SET state = 'working', agent = ?, claimed_at = ?, active_at = ?
@@ -312,6 +311,10 @@ class Store:
                 """,
                 (agent, ts, ts, thread_id),
             )
+        if given.rowcount == 0:
+            return False
+        self.set_session(thread_id, agent, session)
+        return True
 
     def fail(self, thread_id: str, error: str) -> None:
         """Say why the thread's messages couldn't be answered."""

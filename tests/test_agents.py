@@ -171,3 +171,11 @@ def test_no_worktrees_are_listed_without_wormhole(
 ) -> None:
     monkeypatch.setenv("WORMHOLE_PORT", "1")
     assert agents.worktrees() == []
+
+
+def test_a_comment_an_agent_has_taken_is_not_given_to_another(tmp_path: Path) -> None:
+    store = Store(tmp_path)
+    thread_id = store.comment(URL, anchor("One."), "Is it right?")
+    store.claim_next(agent="bot", session="listener")
+    assert not store.give(thread_id, "other", "abc")
+    assert store.thread(thread_id)["session"] == {"id": "listener", "agent": None}
