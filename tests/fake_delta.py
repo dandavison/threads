@@ -14,7 +14,8 @@ match sys.argv[2:]:
     case ["sessions"]:
         print(os.environ.get("FAKE_SESSIONS", ""))
     case ["sessions", "--current"]:
-        sys.exit(1)
+        current = os.environ.get("FAKE_CURRENT")
+        sys.exit(1) if current is None else print(current)
     case ["send", agent, *session]:
         sent = {
             "agent": agent,

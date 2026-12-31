@@ -53,7 +53,7 @@ try {
     { timeout: 15000 },
   );
   check(true, "the listening icon says no agent is listening");
-  const listener = spawnThreads(["listen", URL, "--agent", "watcher"]);
+  const listener = spawnThreads(["listen", URL, "--agent", "watcher"], "abc");
   await panel
     .waitForFunction(
       () => document.getElementById("listening")?.title.includes("watcher is listening"),
@@ -66,6 +66,14 @@ try {
       (await panel.$("#listening.on")) !== null,
     `the listening icon says which agent is listening: ${await listening()}`,
   );
+  const titled = await panel
+    .waitForFunction(
+      () => document.getElementById("listening")?.title.includes("Fix the parser"),
+      undefined,
+      { timeout: 8000 },
+    )
+    .catch(() => null);
+  check(titled !== null, `it says what the agent's session is called: ${await listening()}`);
   listener.kill();
   await new Promise((resolve) => listener.once("exit", resolve));
 
