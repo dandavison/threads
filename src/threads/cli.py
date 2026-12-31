@@ -84,7 +84,8 @@ def format_thread_for_agent(thread: dict[str, Any]) -> str:
     ]
     if thread["pageTitle"] and thread["pageTitle"] != thread["pageUrl"]:
         lines.append(f"Title: {thread['pageTitle']}")
-    lines.append(f"Quoted: {thread['lineText']}")
+    if thread["lineText"]:
+        lines.append(f"Quoted: {thread['lineText']}")
     if selection := ctx.get("selection"):
         lines.append(f"Selected: {selection}")
     if selector := ctx.get("selector"):

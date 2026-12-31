@@ -30,6 +30,15 @@ const errorBar = document.getElementById("error") as HTMLElement;
 const orphans = document.getElementById("orphans") as HTMLDetailsElement;
 const orphanList = orphans.querySelector(".list") as HTMLElement;
 const orphanSummary = orphans.querySelector("summary") as HTMLElement;
+const bottom = document.getElementById("bottom") as HTMLElement;
+const pageThreads = document.getElementById("page-threads") as HTMLElement;
+
+/** The id of the box at the bottom, where a comment on the whole page is written. */
+const PAGE = "page";
+
+function isPage(thread: HostThread | undefined): boolean {
+  return thread?.anchor?.page === true;
+}
 
 let tabId: number | null = null;
 let url: string | null = null;
@@ -257,7 +266,7 @@ function quoteOf(thread: HostThread): string | null {
 function sendAnchors(): void {
   if (tabId === null) return;
   const anchors = threads.flatMap((t) =>
-    t.anchor ? [{ id: t.id, anchor: t.anchor, quote: quoteOf(t) }] : [],
+    t.anchor && !isPage(t) ? [{ id: t.id, anchor: t.anchor, quote: quoteOf(t) }] : [],
   );
   if (draft) anchors.push({ id: DRAFT, anchor: draft.anchor, quote: draft.quote });
   const key = JSON.stringify([anchors, active]);
@@ -280,7 +289,19 @@ async function submit(id: string, body: string): Promise<void> {
     openChooser(id, () => submit(id, body));
     return;
   }
-  if (id === DRAFT) {
+  if (id === PAGE) {
+    const title = tabId === null ? "" : ((await chrome.tabs.get(tabId)).title ?? "");
+    threads = await host({
+      type: "comment",
+      url,
+      anchor: { page: true, context: { title } },
+      body,
+      session: sessionFor(null),
+    });
+    compose.input.value = "";
+    compose.input.style.height = "auto";
+    render();
+  } else if (id === DRAFT) {
     if (!draft) return;
     const before = new Set(threads.map((t) => t.id));
     const quoted = draft.quote ? `> ${draft.quote}\n\n${body}` : body;
@@ -335,6 +356,9 @@ function render(): void {
     card.input.hidden = item.id !== active || awaiting;
     showTarget(card, item.thread, !card.input.hidden, state === "waiting");
   }
+  const writing = document.activeElement === compose.input || compose.input.value !== "";
+  compose.el.hidden = url === null || !isSupported(url);
+  showTarget(compose, null, writing, false);
   ({ text: empty.textContent, title: empty.title } = emptyText());
   empty.hidden = items.length > 0;
   if (tipOf && !tipOf.isConnected) showTip(null);
@@ -342,12 +366,19 @@ function render(): void {
 }
 
 function createCard(id: string): Card {
+  const card = makeCard(id);
+  cards.set(id, card);
+  return card;
+}
+
+/** A card for the thread `id`, or for a comment being written in the box `id`. */
+function makeCard(id: string): Card {
   const el = document.createElement("article");
   el.className = "card";
   const content = document.createElement("div");
   const input = document.createElement("textarea");
   input.rows = 1;
-  input.placeholder = id === DRAFT ? "Comment" : "Reply";
+  if (id !== PAGE) input.placeholder = id === DRAFT ? "Comment" : "Reply";
   input.title = "Enter to send, Shift-Enter for a new line, Esc to cancel";
   input.addEventListener("input", () => {
     input.style.height = "auto";
@@ -356,7 +387,8 @@ function createCard(id: string): Card {
   });
   input.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
-      setActive(null);
+      if (id === PAGE) input.blur();
+      else setActive(null);
     } else if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
       const body = input.value.trim();
@@ -376,6 +408,14 @@ function createCard(id: string): Card {
     const waits = threads.find((t) => t.id === id)?.agent?.state === "waiting";
     openChooser(id, waits ? () => sendWaiting(id) : null);
   });
+  if (id === PAGE) {
+    // Not a thread's card.
+    el.className = "";
+    el.id = "compose";
+    el.append(input, target);
+    for (const event of ["focus", "blur"]) input.addEventListener(event, render);
+    return { el, content, input, target, key: "" };
+  }
   el.append(chevron, content, input, target);
   el.addEventListener("click", (e) => {
     const onTop = e.target instanceof Element && e.target.closest(".chevron, .quote");
@@ -385,10 +425,11 @@ function createCard(id: string): Card {
     }
     if (active !== id) setActive(id);
   });
-  const card = { el, content, input, target, key: "" };
-  cards.set(id, card);
-  return card;
+  return { el, content, input, target, key: "" };
 }
+
+const compose = makeCard(PAGE);
+bottom.append(compose.el);
 
 function cardContent(thread: HostThread | null, quote: string): HTMLElement[] {
   const nodes: HTMLElement[] = [];
@@ -425,7 +466,10 @@ function layout(): void {
   for (const [id, card] of cards) {
     const p = positions?.positions[id];
     card.el.classList.toggle("page-folded", p?.folded === true);
-    if (positions && p) {
+    if (isPage(threads.find((t) => t.id === id))) {
+      if (card.el.parentElement !== pageThreads) pageThreads.append(card.el);
+      card.el.style.top = "";
+    } else if (positions && p) {
       const ratio = positions.dpr / devicePixelRatio;
       placed.push({
         card,
@@ -679,7 +723,7 @@ function closeChooser(): void {
   const card = choosingFor;
   choosingFor = null;
   chooser.hidden = true;
-  if (card) cards.get(card)?.input.focus();
+  if (card) (card === PAGE ? compose : cards.get(card))?.input.focus();
 }
 
 type Row = { title: string; where: string; choose: () => void };
@@ -731,7 +775,7 @@ function found(): Row[] {
 }
 
 function choose(session: Session): void {
-  const key = choosingFor === DRAFT ? url : choosingFor;
+  const key = choosingFor === DRAFT || choosingFor === PAGE ? url : choosingFor;
   if (key) chosen.set(key, session);
   closeChooser();
   render();
@@ -906,6 +950,7 @@ function tellOpen(tab: number): void {
 
 void (async () => {
   await attempt(takeTab);
+  if (!draft) compose.input.focus();
   void attempt(refreshListeners);
   setInterval(() => {
     if (polling) void attempt(refresh);

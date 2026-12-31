@@ -348,19 +348,60 @@ textarea[hidden] {
   font-size: 12px;
 }
 
-#orphans {
+/* Comments on the whole page, the threads not shown beside the page, and the box a comment on the
+   page is written in. */
+#bottom {
   position: fixed;
   bottom: 0;
   left: 0;
   right: 0;
-  max-height: 50%;
-  overflow: auto;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 60%;
+  box-sizing: border-box;
+  padding: 8px;
+  overflow-y: auto;
   background: var(--bg);
   border-top: 1px solid var(--border);
 }
 
+#bottom .card {
+  position: relative;
+  left: 0;
+  right: 0;
+  max-height: none;
+}
+
+#page-threads {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#page-threads:empty,
+#compose[hidden] {
+  display: none;
+}
+
+#compose {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+#compose textarea {
+  margin-top: 0;
+  background: var(--card);
+}
+
+#compose .target {
+  margin-left: 2px;
+}
+
 #orphans summary {
-  padding: 8px 12px;
+  padding: 0 4px 4px;
   color: var(--muted);
   font-size: 12px;
   cursor: pointer;
@@ -370,12 +411,6 @@ textarea[hidden] {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 0 8px 8px;
-}
-
-/* Positioned, for its chevron, but in the list's flow. */
-#orphans .card {
-  position: relative;
 }
 
 /* A folded card shows its quote and the start of its first comment. */

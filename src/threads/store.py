@@ -110,7 +110,9 @@ def one_line(text: str) -> str:
 
 def part_record(anchor: dict[str, Any]) -> dict[str, Any]:
     """What finds the part on the page again: text + surrounding context, or an image
-    URL, plus a CSS selector."""
+    URL, plus a CSS selector; or that it is the whole page."""
+    if anchor.get("page") is True:
+        return {"page": True}
     quote, selector = anchor.get("quote"), anchor.get("selector")
     image = anchor.get("image")
     if isinstance(image, str) and isinstance(selector, str):
@@ -191,15 +193,15 @@ class Store:
         return conn
 
     def comment(self, url: str, anchor: dict[str, Any], body: str) -> str:
-        """Start a new thread on a part of `url` and enqueue a message for an agent."""
+        """Start a new thread on a part of `url`, or the whole page, and enqueue a message for an
+        agent."""
         key = page_key(url)
         record = part_record(anchor)
         raw_context = dict(anchor.get("context") or {})
         title = str(raw_context.get("title") or key)
-        context: dict[str, Any] = {
-            "title": title,
-            "selector": record["selector"],
-        }
+        context: dict[str, Any] = {"title": title}
+        if selector := record.get("selector"):
+            context["selector"] = selector
         if ancestors := raw_context.get("ancestors"):
             context["ancestors"] = list(ancestors[:8])
         if selection := raw_context.get("selection"):
@@ -210,7 +212,9 @@ class Store:
                 f"{html_str[:HTML_CHARS]}…" if len(html_str) > HTML_CHARS else html_str
             )
 
-        if "image" in record:
+        if record.get("page"):
+            quote_line = ""
+        elif "image" in record:
             alt = " ".join(str(raw_context.get("alt") or "").split())
             image_path = save_image(self.state_dir, anchor)
             context["alt"] = alt

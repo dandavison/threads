@@ -19,7 +19,8 @@ Keep this file true. After each change, rewrite what became untrue and remove st
   (`Cmd+Shift+F/W/E/P`, double-click, `Shift+Enter`); `threads` uses `Alt-click`, `Alt-i`,
   `Alt-T`.
 - Place a thread on a part of the page only when the anchor matches uniquely; never guess.
-- Keep the side panel minimal, with icons rather than visible instructions (hints go in tooltips:
+- Make the side panel obvious without words: no labels or instructions where a shape, an icon or
+  where a thing is says it (hints go in tooltips:
   those of icons with `setTip`, as the browser's own take a second to appear).
 - Stay harness-agnostic: the owner uses Claude Code and Google Antigravity.
 
@@ -66,6 +67,9 @@ Keep this file true. After each change, rewrite what became untrue and remove st
 - `Alt-click`, or `Alt-i` on the selection or element under the pointer, opens a draft card in the
   side panel. `Enter` sends, `Shift-Enter` adds a newline, `Esc` cancels.
 - `Alt-T` or the toolbar icon shows/hides the side panel for the tab.
+- The panel opens with an empty box at the bottom, focused: what is written there is a comment on
+  the whole page (anchor `{"page": true}`, no quote). Those threads are listed above the box, with
+  the threads not found on the page, and replies to them are written in their cards.
 - Anchors (`extension/src/web.ts`) are unique text quotes (`exact` + `prefix` + `suffix` +
   `selector`) or unique image URLs (`image` + `selector`).
 - The listening icon lights up while any `threads listen` process matches the current page, with

@@ -149,10 +149,15 @@ def message(thread: dict[str, Any], agent: str) -> str:
     ctx = thread["context"]
     finished = [c for c in thread["comments"] if not c["unfinished"]]
     last = max((i for i, c in enumerate(finished) if c["agent"] == agent), default=-1)
-    lines = [f"Comment on {thread['pageUrl']}", "", thread["lineText"]]
+    new = finished[last + 1 :]
+    lines = [f"Comment on {thread['pageUrl']}"]
+    # A comment on words selected in the part starts by quoting them, which may be the whole part.
+    quoted = new and new[0]["body"].startswith(f"{thread['lineText']}\n")
+    if thread["lineText"] and not quoted:
+        lines += ["", thread["lineText"]]
     if image := ctx.get("image_path"):
         lines += ["", f"Image file: {image}"]
-    for c in finished[last + 1 :]:
+    for c in new:
         who = "" if c["agent"] is None else f"{c['agent']}: "
         lines += ["", f"{who}{c['body']}"]
     return "\n".join(lines)
