@@ -22,13 +22,9 @@ from threads.errors import ThreadsError, die
 from threads.store import Store
 
 NEW = "new"
-# In the answer to resuming a session: it is open in a terminal, which shows a message as the
-# person's own words.
+# In the answer to resuming a session: it is open in a terminal, and takes messages when it can.
 OPEN = "delta-tui/open"
 PROGRESS_SECONDS = 0.5
-RESPOND = """
-Answer directly in your response: it is posted as your reply in the thread. Do not run \
-`threads reply` or `threads progress`."""
 
 
 def commands() -> dict[str, str]:
@@ -192,7 +188,6 @@ class Turn:
                 },
             ).get("agentCapabilities", {})
             place: dict[str, Any] = {"cwd": str(self.directory), "mcpServers": []}
-            is_open = False
             if session == NEW:
                 session = self.request("session/new", place)["sessionId"]
                 self.store.set_session(self.thread["id"], self.agent, session)
@@ -203,9 +198,8 @@ class Turn:
                     "session/resume" if resumes else "session/load",
                     {**place, "sessionId": session},
                 )
-                is_open = (resumed.get("_meta") or {}).get(OPEN) is True
-                if is_open:
-                    held.close()  # It takes messages when it can.
+                if (resumed.get("_meta") or {}).get(OPEN) is True:
+                    held.close()
             said = Said()
             shown = ["", 0.0]
 
@@ -221,7 +215,7 @@ class Turn:
                     self.store.progress(self.thread["id"], body, self.agent)
                     shown[:] = [body, now]
 
-            text = message(self.thread, self.agent, typed=is_open)
+            text = message(self.thread, self.agent)
             ended = self.request(
                 "session/prompt",
                 {"sessionId": session, "prompt": [{"type": "text", "text": text}]},
@@ -312,20 +306,16 @@ def hold(session: str) -> Any:
     return lock
 
 
-def message(thread: dict[str, Any], agent: str, typed: bool) -> str:
-    """What the agent is told: what the thread is on and what is new in it. In a session open in a
-    terminal (`typed`) only what the person would type there."""
+def message(thread: dict[str, Any], agent: str) -> str:
+    """What the agent is told: what the person would write in its session, open or not. It says
+    what the thread is on and what is new in it, and nothing of threads or how to answer."""
     ctx = thread["context"]
     finished = [c for c in thread["comments"] if not c["unfinished"]]
     last = max((i for i, c in enumerate(finished) if c["agent"] == agent), default=-1)
     lines = [f"Comment on {thread['pageUrl']}", "", thread["lineText"]]
     if image := ctx.get("image_path"):
         lines += ["", f"Image file: {image}"]
-    if not typed and (html := ctx.get("html")):
-        lines += ["", "HTML:", html]
     for c in finished[last + 1 :]:
         who = "" if c["agent"] is None else f"{c['agent']}: "
         lines += ["", f"{who}{c['body']}"]
-    if not typed:
-        lines.append(RESPOND)
     return "\n".join(lines)
